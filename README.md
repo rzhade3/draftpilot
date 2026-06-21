@@ -11,6 +11,7 @@ AI-powered writing assistant for Google Docs — grammar, tone, style, fact-chec
 - **AI Detection** — estimates how much of the text appears AI-generated
 - **Publish readiness** — tells you when your doc is ready to ship
 - **Fact-check research** — extracts verifiable claims, then lets you verify each one via web search
+- **SEO coverage** — suggests semantically relevant keywords and shows how well they're placed (title, headings, body) with actionable, non-stuffing recommendations
 - **Chat interface** — ask the AI to rephrase, expand, summarize, or edit your text
 - **Memory** — learns your writing preferences over time
 - **Multi-tab support** — works with Google Docs that have multiple tabs

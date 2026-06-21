@@ -798,7 +798,81 @@ document.getElementById("fact-check-claims").addEventListener("click", async (e)
   }
 });
 
-// Add spinning animation for loading
+// --- SEO Coverage ---
+
+function seoStatusMeta(status) {
+  switch (status) {
+    case "well-covered":
+      return { icon: "✅", cls: "seo-status-good", label: "well covered" };
+    case "underused":
+      return { icon: "⚠️", cls: "seo-status-warn", label: "underused" };
+    default:
+      return { icon: "➕", cls: "seo-status-missing", label: "missing" };
+  }
+}
+
+function renderSeoKeyword(kw) {
+  const meta = seoStatusMeta(kw.status);
+  const placements = [
+    kw.inTitle ? "title" : null,
+    kw.inHeadings ? "headings" : null,
+    kw.inBody ? `body×${kw.occurrences}` : null,
+  ].filter(Boolean);
+  const placementText = placements.length ? placements.join(" · ") : "not present";
+
+  return `<div class="seo-keyword ${meta.cls}">
+    <div class="seo-keyword-header">
+      <span class="seo-keyword-icon">${meta.icon}</span>
+      <span class="seo-keyword-term">${escapeHtml(kw.keyword)}</span>
+      <span class="seo-keyword-relevance">${escapeHtml(kw.relevance)}</span>
+    </div>
+    <div class="seo-keyword-placement">${escapeHtml(placementText)} — ${escapeHtml(meta.label)}</div>
+    <details>
+      <summary>Why & how</summary>
+      <p class="score-label">${escapeHtml(kw.rationale)}</p>
+      <p class="seo-keyword-rec">${escapeHtml(kw.recommendation)}</p>
+    </details>
+  </div>`;
+}
+
+document.getElementById("btn-seo-analyze").addEventListener("click", async () => {
+  if (!currentDocText) return;
+
+  const loading = document.getElementById("seo-loading");
+  const content = document.getElementById("seo-content");
+  const empty = document.getElementById("seo-empty");
+  const btn = document.getElementById("btn-seo-analyze");
+
+  empty.style.display = "none";
+  content.style.display = "none";
+  loading.style.display = "block";
+  btn.disabled = true;
+
+  try {
+    const result = await sendMessage({ type: "SEO_ANALYZE", text: currentDocText, docId: currentDocId });
+
+    loading.style.display = "none";
+
+    if (!result || !Array.isArray(result.keywords) || result.keywords.length === 0) {
+      empty.style.display = "block";
+      empty.textContent = "No SEO keyword suggestions found for this document.";
+      return;
+    }
+
+    content.style.display = "block";
+    document.getElementById("seo-score-number").textContent = `${result.coverageScore}`;
+    document.getElementById("seo-topic").textContent = result.primaryTopic || "—";
+    document.getElementById("seo-score-bar").style.width = `${result.coverageScore}%`;
+    document.getElementById("seo-summary").textContent = result.summary || "";
+    document.getElementById("seo-keywords").innerHTML = result.keywords.map(renderSeoKeyword).join("");
+  } catch (err) {
+    loading.style.display = "none";
+    empty.style.display = "block";
+    empty.textContent = "SEO analysis failed: " + (err.message || "Unknown error");
+  } finally {
+    btn.disabled = false;
+  }
+});
 const style = document.createElement("style");
 style.textContent = `
   @keyframes spin { to { transform: rotate(360deg); } }

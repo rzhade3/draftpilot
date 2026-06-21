@@ -2,7 +2,7 @@ import express from "express";
 import cors from "cors";
 import http from "http";
 import { detectAIText } from "ai-text-detector";
-import { analyzeDocument, chat, extractClaims, verifyClaim, stopCopilotClient } from "./copilot.js";
+import { analyzeDocument, chat, extractClaims, verifyClaim, analyzeSEO, stopCopilotClient } from "./copilot.js";
 import {
   upsertDocument,
   getTargetTone,
@@ -177,6 +177,23 @@ app.post("/fact-check/verify", async (req, res) => {
   } catch (err: any) {
     console.error("Fact-check verify error:", err);
     res.status(500).json({ error: err.message || "Claim verification failed" });
+  }
+});
+
+// SEO coverage — semantic topic/keyword coverage with on-page placement hints
+app.post("/seo", async (req, res) => {
+  const { text, docId } = req.body;
+  if (!text || typeof text !== "string") {
+    res.status(400).json({ error: "Missing 'text' field" });
+    return;
+  }
+  try {
+    if (docId) upsertDocument(docId);
+    const result = await analyzeSEO(text);
+    res.json(result);
+  } catch (err: any) {
+    console.error("SEO analyze error:", err);
+    res.status(500).json({ error: err.message || "SEO analysis failed" });
   }
 });
 

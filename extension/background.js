@@ -407,6 +407,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === "SEO_ANALYZE") {
+    handleSEO(message.text, message.docId).then(sendResponse).catch((err) =>
+      sendResponse({ error: err.message })
+    );
+    return true;
+  }
+
   if (message.type === "FACT_CHECK_EXTRACT") {
     handleFactCheckExtract(message.text, message.docId).then(sendResponse).catch((err) =>
       sendResponse({ error: err.message })
@@ -585,6 +592,19 @@ async function handleAIDetect(text) {
     method: "POST",
     headers: serverHeaders(),
     body: JSON.stringify({ text }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `Server error: ${res.status}`);
+  }
+  return res.json();
+}
+
+async function handleSEO(text, docId) {
+  const res = await fetch(`${SERVER_URL}/seo`, {
+    method: "POST",
+    headers: serverHeaders(),
+    body: JSON.stringify({ text, docId }),
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));

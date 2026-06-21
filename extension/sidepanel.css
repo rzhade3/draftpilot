@@ -505,6 +505,21 @@ header h1 {
 .fact-claim-sources a:hover { text-decoration: underline; }
 .fact-claim-snippet { font-size: 10px; color: var(--text-secondary); font-style: italic; }
 
+/* SEO Coverage */
+.seo-keywords { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.seo-keyword { padding: 8px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface); border-left-width: 3px; }
+.seo-keyword-header { display: flex; gap: 6px; align-items: center; }
+.seo-keyword-icon { font-size: 13px; flex-shrink: 0; }
+.seo-keyword-term { font-size: 12px; font-weight: 600; color: var(--text); flex: 1; }
+.seo-keyword-relevance { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.3px; padding: 1px 6px; border-radius: 8px; background: var(--accent-light); color: var(--text-secondary); flex-shrink: 0; }
+.seo-keyword-placement { font-size: 11px; color: var(--text-secondary); margin: 3px 0 0 19px; line-height: 1.3; }
+.seo-keyword details { margin: 4px 0 0 19px; }
+.seo-keyword details summary { font-size: 11px; color: var(--text-secondary); cursor: pointer; }
+.seo-keyword-rec { font-size: 11px; color: var(--text); margin: 4px 0 0; line-height: 1.4; }
+.seo-status-good { border-left-color: #16a34a; }
+.seo-status-warn { border-left-color: #d97706; }
+.seo-status-missing { border-left-color: #6b7280; }
+
 /* Toggle switch */
 .toggle-switch { position: relative; display: inline-block; width: 36px; height: 20px; flex-shrink: 0; }
 .toggle-switch input { opacity: 0; width: 0; height: 0; }
