@@ -1,0 +1,9 @@
+{
+  "name": "com.draftpilot.host",
+  "description": "DraftPilot native messaging host",
+  "path": "REPLACED_BY_INSTALLER_WITH_ABSOLUTE_LAUNCHER_PATH",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://gmfmgdnpejmnpaeddkbefajafmfgecbp/"
+  ]
+}

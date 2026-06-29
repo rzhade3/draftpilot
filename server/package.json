@@ -5,8 +5,12 @@
   "main": "src/index.ts",
   "type": "module",
   "scripts": {
-    "dev": "tsx src/index.ts",
     "build": "tsc",
+    "host": "node --no-warnings=ExperimentalWarning dist/native-host.js",
+    "host:dev": "tsx src/native-host.ts",
+    "install-host": "npm run build && node native-host/install.js",
+    "install-host:dev": "node native-host/install.js --dev",
+    "dev:http": "tsx src/index.ts",
     "start": "node --no-warnings=ExperimentalWarning dist/index.js"
   },
   "keywords": [],

@@ -1,7 +1,63 @@
-const SERVER_URL = "http://127.0.0.1:3847";
+// --- Native messaging transport ---
+//
+// The backend runs as a Chrome Native Messaging host (no open network port).
+// Chrome launches it on demand; we keep a single persistent port open so the
+// server-side CopilotClient stays warm. Requests are multiplexed over the one
+// stdin/stdout stream and correlated by a numeric `id`.
+const NATIVE_HOST = "com.draftpilot.host";
 
-function serverHeaders(extra = {}) {
-  return { "Content-Type": "application/json", ...extra };
+let nativePort = null;
+let nextRequestId = 1;
+const pendingRequests = new Map();
+
+function getNativePort() {
+  if (nativePort) return nativePort;
+
+  const port = chrome.runtime.connectNative(NATIVE_HOST);
+
+  port.onMessage.addListener((msg) => {
+    const { id, ok, data, error } = msg || {};
+    const pending = pendingRequests.get(id);
+    if (!pending) return;
+    pendingRequests.delete(id);
+    if (ok) pending.resolve(data);
+    else pending.reject(new Error(error || "Native host error"));
+  });
+
+  port.onDisconnect.addListener(() => {
+    const lastError = chrome.runtime.lastError;
+    const message = lastError?.message || "Native host disconnected";
+    nativePort = null;
+    // Reject everything still in flight so callers don't hang.
+    for (const pending of pendingRequests.values()) {
+      pending.reject(new Error(message));
+    }
+    pendingRequests.clear();
+  });
+
+  nativePort = port;
+  return port;
+}
+
+// Send a request to the native host and resolve with its `data` payload.
+function nativeRequest(type, payload = {}) {
+  return new Promise((resolve, reject) => {
+    let port;
+    try {
+      port = getNativePort();
+    } catch (err) {
+      reject(new Error(`Native host unavailable: ${err.message}`));
+      return;
+    }
+    const id = nextRequestId++;
+    pendingRequests.set(id, { resolve, reject });
+    try {
+      port.postMessage({ id, type, payload });
+    } catch (err) {
+      pendingRequests.delete(id);
+      reject(new Error(`Native host unavailable: ${err.message}`));
+    }
+  });
 }
 
 // --- Google Docs API via chrome.identity OAuth ---
@@ -323,8 +379,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === "HEALTH_CHECK") {
-    fetch(`${SERVER_URL}/health`, { signal: AbortSignal.timeout(3000) })
-      .then((res) => res.json())
+    nativeRequest("HEALTH")
       .then(sendResponse)
       .catch((err) => sendResponse({ error: err.message }));
     return true;
@@ -468,173 +523,57 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 });
 
 async function handleAnalyze(text, docId) {
-  const res = await fetch(`${SERVER_URL}/analyze`, {
-    method: "POST",
-    headers: serverHeaders(),
-    body: JSON.stringify({ text, docId }),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || `Server error: ${res.status}`);
-  }
-  return res.json();
+  return nativeRequest("ANALYZE", { text, docId });
 }
 
 async function handleGetTargetTone(docId) {
-  const res = await fetch(`${SERVER_URL}/documents/${encodeURIComponent(docId)}/target-tone`, {
-    headers: serverHeaders(),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || `Server error: ${res.status}`);
-  }
-  return res.json();
+  return nativeRequest("GET_TARGET_TONE", { docId });
 }
 
 async function handleSetTargetTone(docId, tone) {
-  const res = await fetch(`${SERVER_URL}/documents/${encodeURIComponent(docId)}/target-tone`, {
-    method: "PUT",
-    headers: serverHeaders(),
-    body: JSON.stringify({ tone }),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || `Server error: ${res.status}`);
-  }
-  return res.json();
+  return nativeRequest("SET_TARGET_TONE", { docId, tone });
 }
 
 async function handleGetLastResult(docId) {
-  const res = await fetch(`${SERVER_URL}/documents/${encodeURIComponent(docId)}/last-result`, {
-    headers: serverHeaders(),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || `Server error: ${res.status}`);
-  }
-  return res.json();
+  return nativeRequest("GET_LAST_RESULT", { docId });
 }
 
 async function handleChat(message, documentContext, docId, conversationId) {
-  const res = await fetch(`${SERVER_URL}/chat`, {
-    method: "POST",
-    headers: serverHeaders(),
-    body: JSON.stringify({ message, documentContext, docId, conversationId }),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || `Server error: ${res.status}`);
-  }
-  return res.json();
+  return nativeRequest("CHAT", { message, documentContext, docId, conversationId });
 }
 
 async function handleSuggestionAction(data) {
-  const res = await fetch(`${SERVER_URL}/memory/suggestion-action`, {
-    method: "POST",
-    headers: serverHeaders(),
-    body: JSON.stringify(data),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || `Server error: ${res.status}`);
-  }
-  return res.json();
+  return nativeRequest("SUGGESTION_ACTION", data);
 }
 
 async function handleGetDashboard() {
-  const res = await fetch(`${SERVER_URL}/memory/dashboard`, {
-    headers: serverHeaders(),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || `Server error: ${res.status}`);
-  }
-  return res.json();
+  return nativeRequest("GET_DASHBOARD");
 }
 
 async function handleGetMemorySummary() {
-  const res = await fetch(`${SERVER_URL}/memory/summary`, {
-    headers: serverHeaders(),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || `Server error: ${res.status}`);
-  }
-  return res.json();
+  return nativeRequest("GET_MEMORY_SUMMARY");
 }
 
 async function handleClearMemory(docId) {
-  const res = await fetch(`${SERVER_URL}/memory/document/${docId}`, {
-    method: "DELETE",
-    headers: serverHeaders(),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || `Server error: ${res.status}`);
-  }
-  return res.json();
+  return nativeRequest("CLEAR_DOC_MEMORY", { docId });
 }
 
 async function handleClearAllMemory() {
-  const res = await fetch(`${SERVER_URL}/memory`, {
-    method: "DELETE",
-    headers: serverHeaders(),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || `Server error: ${res.status}`);
-  }
-  return res.json();
+  return nativeRequest("CLEAR_ALL_MEMORY");
 }
 
 async function handleAIDetect(text) {
-  const res = await fetch(`${SERVER_URL}/ai-detect`, {
-    method: "POST",
-    headers: serverHeaders(),
-    body: JSON.stringify({ text }),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || `Server error: ${res.status}`);
-  }
-  return res.json();
+  return nativeRequest("AI_DETECT", { text });
 }
 
 async function handleSEO(text, docId) {
-  const res = await fetch(`${SERVER_URL}/seo`, {
-    method: "POST",
-    headers: serverHeaders(),
-    body: JSON.stringify({ text, docId }),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || `Server error: ${res.status}`);
-  }
-  return res.json();
+  return nativeRequest("SEO", { text, docId });
 }
 
 async function handleFactCheckExtract(text, docId) {
-  const res = await fetch(`${SERVER_URL}/fact-check/extract`, {
-    method: "POST",
-    headers: serverHeaders(),
-    body: JSON.stringify({ text, docId }),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || `Server error: ${res.status}`);
-  }
-  return res.json();
+  return nativeRequest("FACT_CHECK_EXTRACT", { text, docId });
 }
 
 async function handleFactCheckVerify(claim, sourceText) {
-  const res = await fetch(`${SERVER_URL}/fact-check/verify`, {
-    method: "POST",
-    headers: serverHeaders(),
-    body: JSON.stringify({ claim, sourceText }),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || `Server error: ${res.status}`);
-  }
-  return res.json();
+  return nativeRequest("FACT_CHECK_VERIFY", { claim, sourceText });
 }

@@ -4,6 +4,11 @@ node_modules/
 # Build output
 server/dist/
 
+# Generated native messaging launchers / manifest (machine-specific absolute paths)
+server/native-host/run-host.sh
+server/native-host/run-host.bat
+server/native-host/com.draftpilot.host.json
+
 # Database files
 server/draftpilot.db
 server/draftpilot.db-shm

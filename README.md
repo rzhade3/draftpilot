@@ -32,13 +32,28 @@ cp extension/manifest.example.json extension/manifest.json
 
 Edit `extension/manifest.json` and replace `YOUR_GOOGLE_OAUTH_CLIENT_ID` with your Google OAuth client ID.
 
-### 2. Start the server
+### 2. Start the backend (native messaging host)
+
+The backend runs as a **Chrome Native Messaging host** — Chrome launches it on
+demand over stdin/stdout, so there is **no server to start manually and no open
+network port**. You only register it once:
 
 ```bash
 cd server
 npm install
-npm run dev
+npm run install-host
 ```
+
+This compiles the host and registers a native messaging manifest for the current
+user (Chrome/Chromium/Edge). It pins DraftPilot's extension ID, so only this
+extension can connect. Re-run it after pulling changes that affect the host.
+
+> Prefer a no-build dev loop? Use `npm run install-host:dev` to run the host
+> straight from TypeScript via `tsx`.
+
+> A legacy localhost HTTP transport still exists for debugging (`npm run dev:http`,
+> curl-able on `127.0.0.1:3847`). It is **not** required and is not used by the
+> extension.
 
 ### 3. Load the Chrome extension
 
@@ -58,9 +73,15 @@ npm run dev
 ## Development
 
 ```bash
-# Server (hot reload)
-cd server && npm run dev
+# Backend (native messaging host) — run straight from TypeScript, no build
+cd server && npm run install-host:dev
+
+# Or rebuild + reinstall the compiled host after changes
+cd server && npm run install-host
 
 # Extension — plain JS, no build step
-# Edit files in extension/ and reload in Chrome
+# Edit files in extension/ and reload in Chrome (re-register the host if it changed)
 ```
+
+After changing the host, reload the extension in `chrome://extensions` so Chrome
+relaunches the host with the new code.

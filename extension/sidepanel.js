@@ -47,7 +47,8 @@ async function checkServer() {
     // falls through
   }
   statusDot.className = "error";
-  statusText.textContent = "Server offline — run: cd server && npm run dev";
+  statusText.textContent =
+    "Backend unavailable — run: cd server && npm run install-host";
   btnAnalyze.disabled = true;
   return false;
 }
