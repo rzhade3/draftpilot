@@ -26,7 +26,6 @@ import (
 	"runtime"
 	"strings"
 	"sync"
-	"unsafe"
 
 	"github.com/rzhade3/draftpilot/server-go/internal/ai"
 	"github.com/rzhade3/draftpilot/server-go/internal/app"
@@ -36,15 +35,9 @@ import (
 // Chrome caps host -> extension messages at 1 MB.
 const maxMessageBytes = 1024 * 1024
 
-var nativeOrder = nativeByteOrder()
-
-func nativeByteOrder() binary.ByteOrder {
-	var i uint16 = 1
-	if (*[2]byte)(unsafe.Pointer(&i))[0] == 1 {
-		return binary.LittleEndian
-	}
-	return binary.BigEndian
-}
+// nativeOrder is the host's native byte order, matching the Chrome native
+// messaging spec ("32-bit message length in native byte order").
+var nativeOrder = binary.NativeEndian
 
 type request struct {
 	ID      json.RawMessage `json:"id"`
