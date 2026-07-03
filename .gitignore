@@ -1,18 +1,10 @@
-# Dependencies
-node_modules/
-
-# Build output
-server/dist/
-
-# Generated native messaging launchers / manifest (machine-specific absolute paths)
-server/native-host/run-host.sh
-server/native-host/run-host.bat
-server/native-host/com.draftpilot.host.json
+# Compiled Go host binary (produced by `go run ./cmd/installhost`)
+server-go/bin/
 
 # Database files
-server/draftpilot.db
-server/draftpilot.db-shm
-server/draftpilot.db-wal
+draftpilot.db
+draftpilot.db-shm
+draftpilot.db-wal
 
 # Extension manifest (contains OAuth client_id)
 extension/manifest.json

@@ -8,7 +8,7 @@ AI-powered writing assistant for Google Docs — grammar, tone, style, fact-chec
 - **Target tone** — set a per-document target tone; analysis flags deviations
 - **Writing Quality score** — hybrid score (0–100) based on suggestions, readability, vocabulary diversity, and sentence variety
 - **Flesch Reading Ease** — instant readability calculation
-- **AI Detection** — estimates how much of the text appears AI-generated
+- **AI Detection** — estimates how much of the text appears AI-generated _(stubbed in the Go backend; returns a placeholder pending reimplementation)_
 - **Publish readiness** — tells you when your doc is ready to ship
 - **Fact-check research** — extracts verifiable claims, then lets you verify each one via web search
 - **SEO coverage** — suggests semantically relevant keywords and shows how well they're placed (title, headings, body) with actionable, non-stuffing recommendations
@@ -18,7 +18,7 @@ AI-powered writing assistant for Google Docs — grammar, tone, style, fact-chec
 
 ## Prerequisites
 
-- [Node.js](https://nodejs.org/) 20+
+- [Go](https://go.dev/dl/) 1.24+
 - [GitHub Copilot CLI](https://docs.github.com/en/copilot) installed and authenticated (`gh auth login`)
 - A Google Cloud project with the **Google Docs API** enabled and an OAuth 2.0 client ID (Chrome app type)
 
@@ -34,26 +34,27 @@ Edit `extension/manifest.json` and replace `YOUR_GOOGLE_OAUTH_CLIENT_ID` with yo
 
 ### 2. Start the backend (native messaging host)
 
-The backend runs as a **Chrome Native Messaging host** — Chrome launches it on
-demand over stdin/stdout, so there is **no server to start manually and no open
-network port**. You only register it once:
+The backend is a single, statically-compiled **Go** binary that runs as a
+**Chrome Native Messaging host** — Chrome launches it on demand over
+stdin/stdout, so there is **no server to start manually and no open network
+port**. You only register it once:
 
 ```bash
-cd server
-npm install
-npm run install-host
+cd server-go
+go run ./cmd/installhost
 ```
 
-This compiles the host and registers a native messaging manifest for the current
-user (Chrome/Chromium/Edge). It pins DraftPilot's extension ID, so only this
-extension can connect. Re-run it after pulling changes that affect the host.
+This compiles the host binary and registers a native messaging manifest for the
+current user (Chrome/Chromium/Edge). It pins DraftPilot's extension ID, so only
+this extension can connect. Re-run it after pulling changes that affect the host.
 
-> Prefer a no-build dev loop? Use `npm run install-host:dev` to run the host
-> straight from TypeScript via `tsx`.
+> **Copilot models** default to `gpt-4.1` (and `gpt-4.1-mini` for claim
+> extraction). If your account exposes different models, override them via
+> environment variables, e.g. `DRAFTPILOT_MODEL_ANALYZE`, `DRAFTPILOT_MODEL_CHAT`,
+> `DRAFTPILOT_MODEL_EXTRACT`, `DRAFTPILOT_MODEL_VERIFY`, `DRAFTPILOT_MODEL_SEO`.
 
-> A legacy localhost HTTP transport still exists for debugging (`npm run dev:http`,
-> curl-able on `127.0.0.1:3847`). It is **not** required and is not used by the
-> extension.
+> The SQLite database lives at `~/.draftpilot/draftpilot.db` by default; override
+> the location with `DRAFTPILOT_DB`.
 
 ### 3. Load the Chrome extension
 
@@ -73,11 +74,8 @@ extension can connect. Re-run it after pulling changes that affect the host.
 ## Development
 
 ```bash
-# Backend (native messaging host) — run straight from TypeScript, no build
-cd server && npm run install-host:dev
-
-# Or rebuild + reinstall the compiled host after changes
-cd server && npm run install-host
+# Backend (native messaging host) — rebuild + reinstall after changes
+cd server-go && go run ./cmd/installhost
 
 # Extension — plain JS, no build step
 # Edit files in extension/ and reload in Chrome (re-register the host if it changed)
