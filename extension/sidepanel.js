@@ -13,6 +13,7 @@ let isChatting = false;
 const btnAnalyze = document.getElementById("btn-analyze");
 const statusDot = document.getElementById("status-dot");
 const statusText = document.getElementById("status-text");
+const setupHelp = document.getElementById("setup-help");
 const suggestionCount = document.getElementById("suggestion-count");
 const suggestionsList = document.getElementById("suggestions-list");
 const suggestionsEmpty = document.getElementById("suggestions-empty");
@@ -39,7 +40,8 @@ async function checkServer() {
     const response = await sendMessage({ type: "HEALTH_CHECK" });
     if (response?.status === "ok") {
       statusDot.className = "connected";
-      statusText.textContent = "Server connected";
+      statusText.textContent = "Backend ready";
+      if (setupHelp) setupHelp.hidden = true;
       btnAnalyze.disabled = false;
       return true;
     }
@@ -47,11 +49,14 @@ async function checkServer() {
     // falls through
   }
   statusDot.className = "error";
-  statusText.textContent =
-    "Backend unavailable — run: cd server && npm run install-host";
+  statusText.textContent = "Backend unavailable — see setup steps below";
+  if (setupHelp) setupHelp.hidden = false;
   btnAnalyze.disabled = true;
   return false;
 }
+
+// Retry backend connection from the setup-help panel
+document.getElementById("btn-retry-backend")?.addEventListener("click", checkServer);
 
 // Message helper
 function sendMessage(msg) {
