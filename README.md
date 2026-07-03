@@ -18,7 +18,7 @@ AI-powered writing assistant for Google Docs — grammar, tone, style, fact-chec
 
 ## Prerequisites
 
-- [Go](https://go.dev/dl/) 1.24+
+- [Go](https://go.dev/dl/) 1.25+
 - [GitHub Copilot CLI](https://docs.github.com/en/copilot) installed and authenticated (`gh auth login`)
 - A Google Cloud project with the **Google Docs API** enabled and an OAuth 2.0 client ID (Chrome app type)
 
@@ -40,8 +40,8 @@ stdin/stdout, so there is **no server to start manually and no open network
 port**. You only register it once:
 
 ```bash
-cd server-go
-go run ./cmd/installhost
+make install
+# equivalently: cd server-go && go run ./cmd/installhost
 ```
 
 This compiles the host binary and registers a native messaging manifest for the
@@ -92,7 +92,13 @@ and falls back to whatever is available). Edit that file to change models:
 
 ```bash
 # Backend (native messaging host) — rebuild + reinstall after changes
-cd server-go && go run ./cmd/installhost
+make install
+
+# Other convenience targets (run `make help` for the full list)
+make build   # compile the host binary to server-go/bin/
+make test    # run the Go test suite
+make fmt     # gofmt all sources
+make vet     # go vet
 
 # Extension — plain JS, no build step
 # Edit files in extension/ and reload in Chrome (re-register the host if it changed)
