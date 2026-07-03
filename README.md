@@ -48,13 +48,30 @@ This compiles the host binary and registers a native messaging manifest for the
 current user (Chrome/Chromium/Edge). It pins DraftPilot's extension ID, so only
 this extension can connect. Re-run it after pulling changes that affect the host.
 
-> **Copilot models** default to `gpt-4.1` (and `gpt-4.1-mini` for claim
-> extraction). If your account exposes different models, override them via
-> environment variables, e.g. `DRAFTPILOT_MODEL_ANALYZE`, `DRAFTPILOT_MODEL_CHAT`,
-> `DRAFTPILOT_MODEL_EXTRACT`, `DRAFTPILOT_MODEL_VERIFY`, `DRAFTPILOT_MODEL_SEO`.
+The installer also scaffolds `~/.draftpilot/config.json`, auto-detecting model
+IDs your Copilot account can actually use (it prefers `gpt-4.1` / `gpt-4.1-mini`
+and falls back to whatever is available). Edit that file to change models:
+
+```json
+{
+  "models": {
+    "analyze": "gpt-4.1",
+    "chat": "gpt-4.1",
+    "extract": "gpt-4.1-mini",
+    "verify": "gpt-4.1",
+    "seo": "gpt-4.1"
+  }
+}
+```
+
+> **Why a config file and not env vars?** Chrome launches the host with a minimal
+> environment (GUI apps on macOS don't inherit your shell), so `DRAFTPILOT_MODEL_*`
+> env vars won't reach it. The config file is the reliable mechanism; env vars
+> still work for local dev/testing and take precedence when set.
 
 > The SQLite database lives at `~/.draftpilot/draftpilot.db` by default; override
-> the location with `DRAFTPILOT_DB`.
+> the location with `DRAFTPILOT_DB`. Override the config file path with
+> `DRAFTPILOT_CONFIG`.
 
 ### 3. Load the Chrome extension
 

@@ -10,6 +10,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -17,6 +18,9 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
+
+	copilot "github.com/github/copilot-sdk/go"
 )
 
 const (
@@ -94,6 +98,9 @@ func main() {
 		fail("%v", err)
 	}
 
+	// 4. Scaffold a config file with working model IDs (best-effort).
+	configPath, configNote := ensureConfig()
+
 	fmt.Println("\n\u2714 DraftPilot native messaging host installed")
 	fmt.Printf("  binary:     %s\n", binPath)
 	fmt.Printf("  extension:  chrome-extension://%s/\n", extensionID)
@@ -101,7 +108,116 @@ func main() {
 	for _, w := range written {
 		fmt.Printf("              %s\n", w)
 	}
+	if configPath != "" {
+		fmt.Printf("  config:     %s\n", configPath)
+	}
+	if configNote != "" {
+		fmt.Printf("\n%s\n", configNote)
+	}
 	fmt.Println("\nReload the DraftPilot extension in chrome://extensions and reopen the side panel.")
+}
+
+// ensureConfig writes ~/.draftpilot/config.json (if absent) with model IDs the
+// current account can actually use. Chrome-launched hosts don't inherit shell
+// env vars, so this file is the reliable way to configure models. It returns the
+// config path and an optional human-readable note. All failures are non-fatal.
+func ensureConfig() (string, string) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", ""
+	}
+	dir := filepath.Join(home, ".draftpilot")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", ""
+	}
+	path := filepath.Join(dir, "config.json")
+	if _, err := os.Stat(path); err == nil {
+		return path, "" // don't clobber an existing user config
+	}
+
+	analyze, mini := pickModels()
+	cfg := map[string]any{
+		"models": map[string]string{
+			"analyze": analyze,
+			"chat":    analyze,
+			"extract": mini,
+			"verify":  analyze,
+			"seo":     analyze,
+		},
+	}
+	data, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return "", ""
+	}
+	if err := os.WriteFile(path, append(data, '\n'), 0o644); err != nil {
+		return "", ""
+	}
+	note := fmt.Sprintf("Wrote model config with %q / %q. Edit %s to change models.", analyze, mini, path)
+	return path, note
+}
+
+// pickModels returns (primary, mini) model IDs. It prefers the TypeScript
+// defaults (gpt-4.1 / gpt-4.1-mini) when the account exposes them; otherwise it
+// probes available models via the SDK and falls back to a sensible choice. If
+// probing fails (e.g. not authenticated), it returns the defaults so the file is
+// still written and the user can edit it.
+func pickModels() (string, string) {
+	const (
+		defPrimary = "gpt-4.1"
+		defMini    = "gpt-4.1-mini"
+	)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	client := copilot.NewClient(&copilot.ClientOptions{LogLevel: "error"})
+	if err := client.Start(ctx); err != nil {
+		return defPrimary, defMini
+	}
+	defer client.Stop()
+
+	infos, err := client.ListModels(ctx)
+	if err != nil || len(infos) == 0 {
+		return defPrimary, defMini
+	}
+	available := make(map[string]bool, len(infos))
+	for _, m := range infos {
+		available[m.ID] = true
+	}
+	if available[defPrimary] {
+		mini := defMini
+		if !available[mini] {
+			mini = defPrimary
+		}
+		return defPrimary, mini
+	}
+
+	// gpt-4.1 unavailable: prefer a GPT model, then any non-"auto" model, else "auto".
+	primary := ""
+	for _, m := range infos {
+		if strings.HasPrefix(m.ID, "gpt-") && !strings.Contains(m.ID, "mini") {
+			primary = m.ID
+			break
+		}
+	}
+	if primary == "" {
+		for _, m := range infos {
+			if m.ID != "auto" {
+				primary = m.ID
+				break
+			}
+		}
+	}
+	if primary == "" {
+		primary = "auto"
+	}
+	mini := primary
+	for _, m := range infos {
+		if strings.Contains(m.ID, "mini") {
+			mini = m.ID
+			break
+		}
+	}
+	return primary, mini
 }
 
 func install(manifestJSON []byte, moduleRoot string) ([]string, error) {

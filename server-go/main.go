@@ -23,6 +23,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"sync"
 	"unsafe"
 
@@ -92,7 +94,35 @@ func dbPath() string {
 	return filepath.Join(dir, "draftpilot.db")
 }
 
+// augmentPATH ensures common executable install directories are on PATH.
+// Chrome launches native messaging hosts with a minimal environment (often just
+// /usr/bin:/bin), which can prevent the Copilot CLI — and any tools it spawns —
+// from being found. This prepends well-known locations without clobbering any
+// PATH Chrome did provide.
+func augmentPATH() {
+	if runtime.GOOS == "windows" {
+		return
+	}
+	extra := []string{"/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"}
+	if home, err := os.UserHomeDir(); err == nil {
+		extra = append(extra, filepath.Join(home, ".local", "bin"), filepath.Join(home, "bin"))
+	}
+	existing := filepath.SplitList(os.Getenv("PATH"))
+	seen := make(map[string]bool, len(existing)+len(extra))
+	var merged []string
+	for _, dir := range append(extra, existing...) {
+		if dir == "" || seen[dir] {
+			continue
+		}
+		seen[dir] = true
+		merged = append(merged, dir)
+	}
+	os.Setenv("PATH", strings.Join(merged, string(os.PathListSeparator)))
+}
+
 func main() {
+	augmentPATH()
+
 	st, err := store.Open(dbPath())
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "failed to open database: %v\n", err)

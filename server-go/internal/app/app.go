@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -23,24 +24,84 @@ const (
 	chatHistoryLim = 20
 )
 
-// Model selection. Defaults match the original TypeScript backend, but each can
-// be overridden via environment variable so the host works against accounts
-// that expose different model IDs (e.g. DRAFTPILOT_MODEL_ANALYZE=gpt-5.4).
-var (
-	modelAnalyze  = envOr("DRAFTPILOT_MODEL_ANALYZE", "gpt-4.1")
-	modelChat     = envOr("DRAFTPILOT_MODEL_CHAT", "gpt-4.1")
-	modelExtract  = envOr("DRAFTPILOT_MODEL_EXTRACT", "gpt-4.1-mini")
-	modelVerify   = envOr("DRAFTPILOT_MODEL_VERIFY", "gpt-4.1")
-	modelSEO      = envOr("DRAFTPILOT_MODEL_SEO", "gpt-4.1")
-	researchTools = []string{"web_search"}
+// Model selection. Defaults match the original TypeScript backend. Because
+// Chrome launches the native messaging host with a minimal environment (GUI
+// apps on macOS don't inherit your shell), environment variables are unreliable
+// here — so models are resolved with this precedence, highest first:
+//
+//  1. DRAFTPILOT_MODEL_* environment variable (useful for dev/testing)
+//  2. "models" map in the config file (~/.draftpilot/config.json by default,
+//     or $DRAFTPILOT_CONFIG) — the reliable mechanism for Chrome-launched hosts
+//  3. built-in default
+const (
+	defaultModelAnalyze = "gpt-4.1"
+	defaultModelChat    = "gpt-4.1"
+	defaultModelExtract = "gpt-4.1-mini"
+	defaultModelVerify  = "gpt-4.1"
+	defaultModelSEO     = "gpt-4.1"
 )
 
-// envOr returns the value of environment variable key, or def if unset/empty.
-func envOr(key, def string) string {
-	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
-		return v
+var researchTools = []string{"web_search"}
+
+// models holds the resolved model IDs for each AI operation.
+type models struct {
+	analyze string
+	chat    string
+	extract string
+	verify  string
+	seo     string
+}
+
+// fileConfig mirrors the on-disk config file (~/.draftpilot/config.json).
+type fileConfig struct {
+	Models struct {
+		Analyze string `json:"analyze"`
+		Chat    string `json:"chat"`
+		Extract string `json:"extract"`
+		Verify  string `json:"verify"`
+		SEO     string `json:"seo"`
+	} `json:"models"`
+}
+
+// loadFileConfig reads the optional config file. A missing or unreadable file
+// yields an empty config (all defaults), never an error.
+func loadFileConfig() fileConfig {
+	var cfg fileConfig
+	path := strings.TrimSpace(os.Getenv("DRAFTPILOT_CONFIG"))
+	if path == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return cfg
+		}
+		path = filepath.Join(home, ".draftpilot", "config.json")
 	}
-	return def
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return cfg
+	}
+	_ = json.Unmarshal(data, &cfg) // ignore malformed config; fall back to defaults
+	return cfg
+}
+
+// resolveModels applies the env > file > default precedence for each model.
+func resolveModels() models {
+	fc := loadFileConfig()
+	pick := func(env, file, def string) string {
+		if v := strings.TrimSpace(os.Getenv(env)); v != "" {
+			return v
+		}
+		if v := strings.TrimSpace(file); v != "" {
+			return v
+		}
+		return def
+	}
+	return models{
+		analyze: pick("DRAFTPILOT_MODEL_ANALYZE", fc.Models.Analyze, defaultModelAnalyze),
+		chat:    pick("DRAFTPILOT_MODEL_CHAT", fc.Models.Chat, defaultModelChat),
+		extract: pick("DRAFTPILOT_MODEL_EXTRACT", fc.Models.Extract, defaultModelExtract),
+		verify:  pick("DRAFTPILOT_MODEL_VERIFY", fc.Models.Verify, defaultModelVerify),
+		seo:     pick("DRAFTPILOT_MODEL_SEO", fc.Models.SEO, defaultModelSEO),
+	}
 }
 
 // BadRequestError signals invalid client input (HTTP 400 semantics).
@@ -52,12 +113,13 @@ func badRequest(format string, a ...any) error {
 }
 
 type App struct {
-	store *store.Store
-	ai    *ai.Client
+	store  *store.Store
+	ai     *ai.Client
+	models models
 }
 
 func New(s *store.Store, client *ai.Client) *App {
-	return &App{store: s, ai: client}
+	return &App{store: s, ai: client, models: resolveModels()}
 }
 
 // Dispatch routes a request type + raw JSON payload to the matching handler.
@@ -169,7 +231,7 @@ func (a *App) analyze(ctx context.Context, payload json.RawMessage) (any, error)
 	}
 
 	prompt := a.buildAnalyzePrompt(p.DocID, targetTone) + p.Text
-	content, err := a.ai.Complete(ctx, modelAnalyze, nil, prompt)
+	content, err := a.ai.Complete(ctx, a.models.analyze, nil, prompt)
 	if err != nil {
 		return nil, err
 	}
@@ -464,7 +526,7 @@ You can include multiple SUGGESTED_EDIT blocks if needed. Include explanation ou
 		fullPrompt = fmt.Sprintf("%s\n\nUser: %s", systemContext, p.Message)
 	}
 
-	response, err := a.ai.Complete(ctx, modelChat, nil, fullPrompt)
+	response, err := a.ai.Complete(ctx, a.models.chat, nil, fullPrompt)
 	if err != nil {
 		return nil, err
 	}
@@ -526,7 +588,7 @@ Return ONLY valid JSON:
 Document text:
 %s`, maxClaims, p.Text)
 
-	content, err := a.ai.Complete(ctx, modelExtract, nil, prompt)
+	content, err := a.ai.Complete(ctx, a.models.extract, nil, prompt)
 	if err != nil {
 		return nil, err
 	}
@@ -602,7 +664,7 @@ Return ONLY valid JSON:
 
 	// Mirror the TS behavior: on any failure, return an "unverifiable" result
 	// rather than surfacing an error, so a single bad claim can't fail a batch.
-	content, err := a.ai.Complete(ctx, modelVerify, researchTools, prompt)
+	content, err := a.ai.Complete(ctx, a.models.verify, researchTools, prompt)
 	if err != nil {
 		return failedVerification(p, err), nil
 	}
@@ -731,7 +793,7 @@ Return ONLY valid JSON matching this schema:
 Document text:
 ` + p.Text
 
-	content, err := a.ai.Complete(ctx, modelSEO, nil, prompt)
+	content, err := a.ai.Complete(ctx, a.models.seo, nil, prompt)
 	if err != nil {
 		return nil, err
 	}

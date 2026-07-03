@@ -4,6 +4,9 @@ package ai
 
 import (
 	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -22,15 +25,53 @@ func New() *Client {
 	return &Client{}
 }
 
+// resolveCopilotPath finds the `copilot` executable. When Chrome launches the
+// native messaging host it provides a minimal PATH (typically just /usr/bin:/bin)
+// that omits Homebrew and user-local install locations, so a plain PATH lookup
+// fails. We honor an explicit COPILOT_CLI_PATH override, then search PATH, then
+// fall back to well-known install directories. Returns "" to let the SDK use its
+// own default ("copilot" in PATH / embedded CLI).
+func resolveCopilotPath() string {
+	if p := os.Getenv("COPILOT_CLI_PATH"); p != "" {
+		return p
+	}
+	if p, err := exec.LookPath("copilot"); err == nil {
+		return p
+	}
+	candidates := []string{
+		"/opt/homebrew/bin/copilot", // macOS Apple Silicon Homebrew
+		"/usr/local/bin/copilot",    // macOS Intel Homebrew / common Unix
+		"/usr/bin/copilot",
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		candidates = append(candidates,
+			filepath.Join(home, ".local", "bin", "copilot"),
+			filepath.Join(home, "bin", "copilot"),
+		)
+	}
+	for _, c := range candidates {
+		if info, err := os.Stat(c); err == nil && !info.IsDir() {
+			return c
+		}
+	}
+	return ""
+}
+
 func (c *Client) ensureStarted(ctx context.Context) (*copilot.Client, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.started {
 		return c.client, nil
 	}
-	client := copilot.NewClient(&copilot.ClientOptions{
+	opts := &copilot.ClientOptions{
 		LogLevel: "error",
-	})
+	}
+	// Point the SDK at an explicit CLI path when we can find one, since the
+	// host's inherited PATH may not include the copilot binary's location.
+	if cliPath := resolveCopilotPath(); cliPath != "" {
+		opts.Connection = copilot.StdioConnection{Path: cliPath}
+	}
+	client := copilot.NewClient(opts)
 	if err := client.Start(ctx); err != nil {
 		return nil, err
 	}
