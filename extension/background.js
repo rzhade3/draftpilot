@@ -167,94 +167,228 @@ function extractTextFromDoc(doc, tabId) {
   return extractTextFromBody(body);
 }
 
-// Find all occurrences of a substring and return their {startIndex, endIndex} in the doc
-function findTextRanges(doc, searchText) {
-  const ranges = [];
-  const content = doc.body?.content || [];
-  for (const element of content) {
-    if (element.paragraph) {
-      for (const el of element.paragraph.elements) {
-        if (el.textRun?.content) {
-          const text = el.textRun.content;
-          const baseIndex = el.startIndex;
-          let pos = 0;
-          while ((pos = text.indexOf(searchText, pos)) !== -1) {
-            ranges.push({
-              startIndex: baseIndex + pos,
-              endIndex: baseIndex + pos + searchText.length,
-            });
-            pos += searchText.length;
-          }
-        }
-      }
-    }
-  }
-  return ranges;
-}
+// Named ranges created by DraftPilot are prefixed so we can find and clean them
+// up. Chrome/Docs allows multiple ranges to share a name; we make each unique by
+// embedding the (per-analysis) suggestion id.
+const ANCHOR_PREFIX = "DP_SUG:";
+const anchorName = (suggestionId) => `${ANCHOR_PREFIX}${suggestionId}`;
 
-
-
-// Apply a text replacement via the Docs API batchUpdate
-// Uses index-based delete+insert for precision (falls back to replaceAllText)
-async function applyReplacement(docId, originalText, replacement, tabId) {
-  const token = await getAuthToken();
-
-  // Fetch the current doc to find the exact position
-  const doc = await getDocumentText(docId);
-  const body = getTabBody(doc, tabId);
-
-  // Find the target text in the tab's body
-  const range = findFirstTextRange(body, originalText);
-
-  let requests;
-  if (range) {
-    // Precise index-based replacement: delete the range, then insert new text
-    const tabScope = tabId ? { tabId } : {};
-    requests = [
-      {
-        deleteContentRange: {
-          range: {
-            startIndex: range.startIndex,
-            endIndex: range.endIndex,
-            ...tabScope,
-          },
-        },
-      },
-      {
-        insertText: {
-          location: { index: range.startIndex, ...tabScope },
-          text: replacement,
-        },
-      },
-    ];
-  } else {
-    // Fallback: replaceAllText (applies to all tabs by default, or scoped via tabsCriteria)
-    const replaceReq = {
-      containsText: { text: originalText, matchCase: true },
-      replaceText: replacement,
-    };
-    if (tabId) {
-      replaceReq.tabsCriteria = { tabIds: [tabId] };
-    }
-    requests = [{ replaceAllText: replaceReq }];
-  }
-
-  const res = await fetch(
-    `https://docs.googleapis.com/v1/documents/${docId}:batchUpdate`,
-    {
+// Issue a Docs API batchUpdate, transparently refreshing the OAuth token on 401.
+async function docsBatchUpdate(docId, requests) {
+  if (!requests || requests.length === 0) return null;
+  const url = `https://docs.googleapis.com/v1/documents/${docId}:batchUpdate`;
+  const post = (token) =>
+    fetch(url, {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ requests }),
-    }
-  );
+    });
+
+  let token = await getAuthToken();
+  let res = await post(token);
+  if (res.status === 401) {
+    await new Promise((resolve) => chrome.identity.removeCachedAuthToken({ token }, resolve));
+    token = await getAuthToken();
+    res = await post(token);
+  }
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.error?.message || `Docs API error: ${res.status}`);
   }
   return res.json();
+}
+
+// Build a flat string of the body's text plus a parallel array mapping each
+// character back to its absolute document index. Because Docs indices are
+// contiguous within a text run (char i of a run lives at run.startIndex + i),
+// this lets us locate any substring — even one spanning multiple runs or
+// paragraphs — and recover its precise document range.
+function buildTextIndex(body) {
+  const content = body?.content || [];
+  let fullText = "";
+  const map = []; // map[k] = document index of fullText[k]
+  for (const element of content) {
+    if (!element.paragraph) continue;
+    for (const el of element.paragraph.elements) {
+      const run = el.textRun?.content;
+      if (!run) continue;
+      for (let i = 0; i < run.length; i++) {
+        fullText += run[i];
+        map.push(el.startIndex + i);
+      }
+    }
+  }
+  return { fullText, map };
+}
+
+// Locate originalText in the body, using surrounding context to disambiguate
+// repeated occurrences. Tries progressively looser anchors:
+//   contextBefore+original+contextAfter → contextBefore+original →
+//   original+contextAfter → original (first match). Returns a {startIndex,
+//   endIndex} document range, or null if not found.
+function findRangeWithContext(body, { contextBefore = "", originalText, contextAfter = "" }) {
+  if (!originalText) return null;
+  const { fullText, map } = buildTextIndex(body);
+  if (map.length === 0) return null;
+
+  const rangeFor = (matchStart, offset) => {
+    const start = matchStart + offset;
+    const end = start + originalText.length;
+    if (start < 0 || end > map.length) return null;
+    return { startIndex: map[start], endIndex: map[end - 1] + 1 };
+  };
+
+  const attempts = [
+    { needle: contextBefore + originalText + contextAfter, offset: contextBefore.length },
+    { needle: contextBefore + originalText, offset: contextBefore.length },
+    { needle: originalText + contextAfter, offset: 0 },
+    { needle: originalText, offset: 0 },
+  ];
+  for (const { needle, offset } of attempts) {
+    if (!needle) continue;
+    const pos = fullText.indexOf(needle);
+    if (pos !== -1) {
+      const r = rangeFor(pos + offset, 0);
+      if (r) return r;
+    }
+  }
+  return null;
+}
+
+// Get the namedRanges map for a tab (or the doc root when not using tabs).
+function getTabNamedRanges(doc, tabId) {
+  if (doc.tabs && doc.tabs.length > 0) {
+    const tab = tabId ? findTab(doc.tabs, tabId) : doc.tabs[0];
+    if (tab?.documentTab) return tab.documentTab.namedRanges || {};
+  }
+  return doc.namedRanges || {};
+}
+
+// Find a single DraftPilot anchor by name. Returns { namedRangeId, startIndex,
+// endIndex } for its first range, or null.
+function findAnchor(doc, tabId, name) {
+  const namedRanges = getTabNamedRanges(doc, tabId);
+  const entry = namedRanges[name];
+  const nr = entry?.namedRanges?.[0];
+  const range = nr?.ranges?.[0];
+  if (!nr || !range) return null;
+  return {
+    namedRangeId: nr.namedRangeId,
+    startIndex: range.startIndex,
+    endIndex: range.endIndex,
+  };
+}
+
+// Collect the namedRangeIds of every DraftPilot anchor in the tab/doc.
+function collectAnchorIds(doc, tabId) {
+  const namedRanges = getTabNamedRanges(doc, tabId);
+  const ids = [];
+  for (const [name, entry] of Object.entries(namedRanges)) {
+    if (!name.startsWith(ANCHOR_PREFIX)) continue;
+    for (const nr of entry.namedRanges || []) {
+      if (nr.namedRangeId) ids.push(nr.namedRangeId);
+    }
+  }
+  return ids;
+}
+
+
+
+// Apply a text replacement via the Docs API batchUpdate.
+//
+// Targeting order (most to least precise):
+//   1. NamedRange anchor (if suggestionId is given and its anchor still exists)
+//      — Docs keeps the range's indices correct across prior edits, so this is
+//      robust even after other suggestions have been applied.
+//   2. Context-aware text search (contextBefore/contextAfter disambiguate
+//      repeated occurrences).
+//   3. First plain-text match.
+//   4. replaceAllText — last resort only (may affect other occurrences).
+async function applyReplacement(docId, { originalText, replacement, contextBefore, contextAfter, suggestionId }, tabId) {
+  const doc = await getDocumentText(docId);
+  const tabScope = tabId ? { tabId } : {};
+
+  // 1. NamedRange anchor.
+  if (suggestionId) {
+    const anchor = findAnchor(doc, tabId, anchorName(suggestionId));
+    if (anchor) {
+      return docsBatchUpdate(docId, [
+        { deleteNamedRange: { namedRangeId: anchor.namedRangeId } },
+        { deleteContentRange: { range: { startIndex: anchor.startIndex, endIndex: anchor.endIndex, ...tabScope } } },
+        { insertText: { location: { index: anchor.startIndex, ...tabScope }, text: replacement } },
+      ]);
+    }
+  }
+
+  // 2/3. Context-aware search, then first-match fallback.
+  const body = getTabBody(doc, tabId);
+  const range =
+    findRangeWithContext(body, { contextBefore, originalText, contextAfter }) ||
+    findFirstTextRange(body, originalText);
+
+  let requests;
+  if (range) {
+    requests = [
+      { deleteContentRange: { range: { startIndex: range.startIndex, endIndex: range.endIndex, ...tabScope } } },
+      { insertText: { location: { index: range.startIndex, ...tabScope }, text: replacement } },
+    ];
+  } else {
+    // 4. Last resort.
+    const replaceReq = { containsText: { text: originalText, matchCase: true }, replaceText: replacement };
+    if (tabId) replaceReq.tabsCriteria = { tabIds: [tabId] };
+    requests = [{ replaceAllText: replaceReq }];
+  }
+  return docsBatchUpdate(docId, requests);
+}
+
+// Create NamedRange anchors for a set of suggestions so they can be applied
+// precisely later, even after intervening edits. Clears any stale DraftPilot
+// anchors first (suggestion ids are only unique within one analysis). Each
+// suggestion should have { id, originalText, contextBefore, contextAfter }.
+// Suggestions whose text can't be located are skipped (they fall back to text
+// search at apply time). Returns { placed, total }.
+async function createAnchors(docId, tabId, suggestions) {
+  const list = suggestions || [];
+  const doc = await getDocumentText(docId);
+  const body = getTabBody(doc, tabId);
+  const tabScope = tabId ? { tabId } : {};
+
+  const requests = [];
+  // Remove stale anchors from a previous analysis.
+  for (const namedRangeId of collectAnchorIds(doc, tabId)) {
+    requests.push({ deleteNamedRange: { namedRangeId } });
+  }
+
+  let placed = 0;
+  for (const s of list) {
+    if (!s?.id || !s.originalText) continue;
+    const range = findRangeWithContext(body, {
+      contextBefore: s.contextBefore,
+      originalText: s.originalText,
+      contextAfter: s.contextAfter,
+    });
+    if (!range) continue;
+    requests.push({
+      createNamedRange: {
+        name: anchorName(s.id),
+        range: { startIndex: range.startIndex, endIndex: range.endIndex, ...tabScope },
+      },
+    });
+    placed++;
+  }
+
+  await docsBatchUpdate(docId, requests);
+  return { placed, total: list.length };
+}
+
+// Remove a single suggestion's anchor (e.g. when dismissed), if present.
+async function removeAnchor(docId, tabId, suggestionId) {
+  if (!suggestionId) return { removed: false };
+  const doc = await getDocumentText(docId);
+  const anchor = findAnchor(doc, tabId, anchorName(suggestionId));
+  if (!anchor) return { removed: false };
+  await docsBatchUpdate(docId, [{ deleteNamedRange: { namedRangeId: anchor.namedRangeId } }]);
+  return { removed: true };
 }
 
 // Find the first occurrence of text across paragraph elements
@@ -513,9 +647,50 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
       const tabId = extractTabId(url);
+      const payload = {
+        originalText: message.originalText,
+        replacement: message.replacement,
+        contextBefore: message.contextBefore,
+        contextAfter: message.contextAfter,
+        suggestionId: message.suggestionId,
+      };
       replacementQueue = replacementQueue
-        .then(() => applyReplacement(docId, message.originalText, message.replacement, tabId))
+        .then(() => applyReplacement(docId, payload, tabId))
         .then((result) => sendResponse({ success: true, result }))
+        .catch((err) => sendResponse({ error: err.message }));
+    });
+    return true;
+  }
+
+  if (message.type === "PLACE_ANCHORS") {
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      const url = tabs[0]?.url;
+      const docId = extractDocId(url);
+      if (!docId) {
+        sendResponse({ error: "Not a Google Docs page" });
+        return;
+      }
+      const tabId = extractTabId(url);
+      replacementQueue = replacementQueue
+        .then(() => createAnchors(docId, tabId, message.suggestions))
+        .then((result) => sendResponse({ success: true, ...result }))
+        .catch((err) => sendResponse({ error: err.message }));
+    });
+    return true;
+  }
+
+  if (message.type === "REMOVE_ANCHOR") {
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      const url = tabs[0]?.url;
+      const docId = extractDocId(url);
+      if (!docId) {
+        sendResponse({ error: "Not a Google Docs page" });
+        return;
+      }
+      const tabId = extractTabId(url);
+      replacementQueue = replacementQueue
+        .then(() => removeAnchor(docId, tabId, message.suggestionId))
+        .then((result) => sendResponse({ success: true, ...result }))
         .catch((err) => sendResponse({ error: err.message }));
     });
     return true;

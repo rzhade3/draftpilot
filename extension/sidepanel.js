@@ -173,6 +173,20 @@ btnAnalyze.addEventListener("click", async () => {
     displayResults(result);
     displayFlesch(currentDocText);
     runAIDetection(currentDocText);
+
+    // Anchor suggestions to the doc via NamedRanges so they apply precisely
+    // even after edits. Best-effort: failures just fall back to text search.
+    if (currentSuggestions.length > 0) {
+      sendMessage({
+        type: "PLACE_ANCHORS",
+        suggestions: currentSuggestions.map((s) => ({
+          id: s.id,
+          originalText: s.originalText,
+          contextBefore: s.contextBefore,
+          contextAfter: s.contextAfter,
+        })),
+      }).catch(() => {});
+    }
   } catch (err) {
     showError(`Analysis failed: ${err.message}`);
   } finally {
@@ -284,6 +298,7 @@ function attachSuggestionListeners() {
       try {
         await sendMessage({
           type: "APPLY_SUGGESTION",
+          suggestionId: suggestion.id,
           originalText: suggestion.originalText,
           replacement: suggestion.replacement,
           contextBefore: suggestion.contextBefore,
@@ -344,6 +359,11 @@ function attachSuggestionListeners() {
             action: "dismissed",
           },
         }).catch(() => {});
+
+        // Drop the doc anchor so dismissed suggestions leave no metadata behind.
+        if (suggestion.id) {
+          sendMessage({ type: "REMOVE_ANCHOR", suggestionId: suggestion.id }).catch(() => {});
+        }
       }
 
       const card = btn.closest(".suggestion-card");
