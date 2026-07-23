@@ -576,7 +576,7 @@ function displayFlesch(text) {
   document.getElementById("flesch-content").style.display = "block";
   document.getElementById("flesch-number").textContent = f.score;
   document.getElementById("flesch-grade").textContent = f.grade;
-  document.getElementById("flesch-bar").style.width = `${f.score}%`;
+  document.getElementById("flesch-bar").style.transform = `scaleX(${f.score / 100})`;
   document.getElementById("flesch-bar").style.background =
     f.score >= 60 ? "var(--success)" : f.score >= 40 ? "var(--warning)" : "var(--error)";
   document.getElementById("flesch-detail").textContent =
@@ -660,7 +660,7 @@ function displayWritingQuality(text, suggestions) {
   const wq = calculateWritingQuality(text, suggestions);
   document.getElementById("wq-number").textContent = wq.score;
   document.getElementById("wq-label").textContent = wq.label;
-  document.getElementById("wq-bar").style.width = `${wq.score}%`;
+  document.getElementById("wq-bar").style.transform = `scaleX(${wq.score / 100})`;
   document.getElementById("wq-bar").style.background =
     wq.score >= 75 ? "var(--success)" : wq.score >= 55 ? "var(--warning)" : "var(--error)";
 
@@ -704,7 +704,7 @@ async function runAIDetection(text) {
 
     document.getElementById("ai-score-number").textContent = `${score}%`;
     document.getElementById("ai-score-label").textContent = label;
-    document.getElementById("ai-score-bar").style.width = `${score}%`;
+    document.getElementById("ai-score-bar").style.transform = `scaleX(${score / 100})`;
     document.getElementById("ai-score-bar").style.background = color;
 
     const reasons = result.reasons || [];
@@ -921,7 +921,7 @@ document.getElementById("btn-seo-analyze").addEventListener("click", async () =>
     content.style.display = "block";
     document.getElementById("seo-score-number").textContent = `${result.coverageScore}`;
     document.getElementById("seo-topic").textContent = result.primaryTopic || "—";
-    document.getElementById("seo-score-bar").style.width = `${result.coverageScore}%`;
+    document.getElementById("seo-score-bar").style.transform = `scaleX(${result.coverageScore / 100})`;
     document.getElementById("seo-summary").textContent = result.summary || "";
     document.getElementById("seo-keywords").innerHTML = result.keywords.map(renderSeoKeyword).join("");
   } catch (err) {

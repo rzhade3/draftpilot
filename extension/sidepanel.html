@@ -89,19 +89,21 @@ go run ./cmd/installhost</code></pre>
     <!-- Overview Tab -->
     <div id="tab-overview" class="tab-content active">
       <div id="overview-content">
-        <!-- Publish readiness -->
-        <div id="publish-readiness" class="overview-card">
-          <div class="card-header">
-            <h3>Publish Readiness</h3>
+        <!-- Hero: Publish Readiness -->
+        <div id="publish-readiness" class="overview-hero">
+          <div class="hero-header">
             <span id="publish-badge" class="publish-badge not-ready">Not Analyzed</span>
           </div>
-          <p id="publish-summary" class="score-label">Analyze your document to check</p>
+          <p id="publish-summary" class="hero-summary">Analyze your document to check publish readiness</p>
+          <div id="issue-breakdown" class="issue-breakdown"></div>
         </div>
 
-        <!-- Tone -->
-        <div class="overview-card">
-          <h3>Tone</h3>
-          <p id="tone-detected" class="score-label">Analyze to detect tone</p>
+        <!-- Tone (contextual, always accessible) -->
+        <div class="overview-section overview-section--tone">
+          <div class="section-row">
+            <span class="section-label">Tone</span>
+            <span id="tone-detected" class="section-value">Not analyzed</span>
+          </div>
           <div class="tone-target-row">
             <span class="tone-target-label">Target:</span>
             <span id="tone-pill" class="tone-pill tone-pill-editable" title="Double-click to set target tone">None set</span>
@@ -109,101 +111,97 @@ go run ./cmd/installhost</code></pre>
           </div>
         </div>
 
-        <!-- Writing Quality -->
-        <div class="overview-card">
-          <h3>Writing Quality</h3>
-          <div id="wq-content" style="display:none;">
-            <div class="flesch-score-row">
-              <span id="wq-number" class="flesch-number">—</span>
-              <span id="wq-label" class="flesch-grade">—</span>
+        <!-- Metrics group: compact row of scores -->
+        <div class="metrics-group">
+          <h3 class="group-heading">Scores</h3>
+          <div class="metrics-grid">
+            <!-- Writing Quality -->
+            <div class="metric-cell">
+              <span class="metric-label">Quality</span>
+              <div id="wq-content" style="display:none;">
+                <span id="wq-number" class="metric-number">—</span>
+                <span id="wq-label" class="metric-grade">—</span>
+                <div class="score-bar-container">
+                  <div id="wq-bar" class="score-bar" style="--bar-width: 0%"></div>
+                </div>
+              </div>
+              <span id="wq-empty" class="metric-empty">—</span>
             </div>
-            <div class="score-bar-container">
-              <div id="wq-bar" class="score-bar" style="width: 0%"></div>
+            <!-- Flesch Reading Ease -->
+            <div class="metric-cell">
+              <span class="metric-label">Readability</span>
+              <div id="flesch-content" style="display:none;">
+                <span id="flesch-number" class="metric-number">—</span>
+                <span id="flesch-grade" class="metric-grade">—</span>
+                <div class="score-bar-container">
+                  <div id="flesch-bar" class="score-bar" style="--bar-width: 0%"></div>
+                </div>
+              </div>
+              <span id="flesch-empty" class="metric-empty">—</span>
             </div>
-            <details id="wq-details" class="ai-details" style="display:none;">
-              <summary>Score breakdown</summary>
-              <div id="wq-breakdown" class="wq-breakdown"></div>
-            </details>
+            <!-- AI Detection -->
+            <div class="metric-cell">
+              <span class="metric-label">AI Score</span>
+              <div id="ai-detect-loading" style="display:none;" class="metric-empty">...</div>
+              <div id="ai-detect-content" style="display:none;">
+                <span id="ai-score-number" class="metric-number">—</span>
+                <span id="ai-score-label" class="metric-grade">—</span>
+                <div class="score-bar-container">
+                  <div id="ai-score-bar" class="score-bar" style="--bar-width: 0%"></div>
+                </div>
+              </div>
+              <span id="ai-detect-empty" class="metric-empty">—</span>
+            </div>
           </div>
-          <p id="wq-empty" class="score-label">Analyze to calculate</p>
+          <!-- Expandable details -->
+          <details id="wq-details" class="metric-details">
+            <summary>Score breakdown</summary>
+            <div id="wq-breakdown" class="wq-breakdown"></div>
+          </details>
+          <p id="flesch-detail" class="metric-footnote" style="display:none;">—</p>
+          <details class="metric-details" id="ai-details-expand">
+            <summary>AI detection details</summary>
+            <div id="ai-reasons" class="ai-reasons"></div>
+          </details>
         </div>
 
-        <!-- Flesch Reading Ease -->
-        <div class="overview-card">
-          <h3>Flesch Reading Ease</h3>
-          <div id="flesch-content" style="display:none;">
-            <div class="flesch-score-row">
-              <span id="flesch-number" class="flesch-number">—</span>
-              <span id="flesch-grade" class="flesch-grade">—</span>
+        <!-- Deep-dive tools (collapsible) -->
+        <details class="deep-dive" id="fact-check-card">
+          <summary class="deep-dive-trigger">
+            <span>Fact Check</span>
+            <button id="btn-fact-extract" class="btn-sm" title="Extract factual claims">🔍 Extract</button>
+          </summary>
+          <div class="deep-dive-body">
+            <div id="fact-check-loading" style="display:none;" class="score-label">Extracting factual claims...</div>
+            <div id="fact-check-content" style="display:none;">
+              <p id="fact-check-summary" class="score-label"></p>
+              <div id="fact-check-claims" class="fact-check-claims"></div>
             </div>
-            <div class="score-bar-container">
-              <div id="flesch-bar" class="score-bar" style="width: 0%"></div>
-            </div>
-            <p id="flesch-detail" class="score-label">—</p>
+            <div id="fact-check-empty" class="score-label">Extract claims from your document, then verify them individually.</div>
           </div>
-          <p id="flesch-empty" class="score-label">Analyze to calculate</p>
-        </div>
+        </details>
 
-        <!-- AI Detection -->
-        <div class="overview-card">
-          <h3>AI Detection</h3>
-          <div id="ai-detect-loading" style="display:none;" class="score-label">Analyzing...</div>
-          <div id="ai-detect-content" style="display:none;">
-            <div class="ai-score-row">
-              <span id="ai-score-number" class="flesch-number">—</span>
-              <span id="ai-score-label" class="flesch-grade">—</span>
+        <details class="deep-dive" id="seo-card">
+          <summary class="deep-dive-trigger">
+            <span>SEO Coverage</span>
+            <button id="btn-seo-analyze" class="btn-sm" title="Analyze SEO keyword coverage">📈 Analyze</button>
+          </summary>
+          <div class="deep-dive-body">
+            <div id="seo-loading" style="display:none;" class="score-label">Analyzing keyword coverage...</div>
+            <div id="seo-content" style="display:none;">
+              <div class="flesch-score-row">
+                <span id="seo-score-number" class="metric-number">—</span>
+                <span id="seo-topic" class="metric-grade">—</span>
+              </div>
+              <div class="score-bar-container">
+                <div id="seo-score-bar" class="score-bar" style="--bar-width: 0%"></div>
+              </div>
+              <p id="seo-summary" class="score-label"></p>
+              <div id="seo-keywords" class="seo-keywords"></div>
             </div>
-            <div class="score-bar-container">
-              <div id="ai-score-bar" class="score-bar" style="width: 0%"></div>
-            </div>
-            <details class="ai-details">
-              <summary>Details</summary>
-              <div id="ai-reasons" class="ai-reasons"></div>
-            </details>
+            <div id="seo-empty" class="score-label">Analyze to see keyword coverage and placement hints.</div>
           </div>
-          <div id="ai-detect-empty" class="score-label">Analyze to check</div>
-        </div>
-
-        <!-- Fact Check -->
-        <div class="overview-card" id="fact-check-card">
-          <div class="card-header-row">
-            <h3>Fact Check</h3>
-            <button id="btn-fact-extract" class="btn-sm" title="Extract factual claims">🔍 Extract Claims</button>
-          </div>
-          <div id="fact-check-loading" style="display:none;" class="score-label">Extracting factual claims...</div>
-          <div id="fact-check-content" style="display:none;">
-            <p id="fact-check-summary" class="score-label"></p>
-            <div id="fact-check-claims" class="fact-check-claims"></div>
-          </div>
-          <div id="fact-check-empty" class="score-label">Extract claims from your document, then verify them individually.</div>
-        </div>
-
-        <!-- SEO Coverage -->
-        <div class="overview-card" id="seo-card">
-          <div class="card-header-row">
-            <h3>SEO Coverage</h3>
-            <button id="btn-seo-analyze" class="btn-sm" title="Analyze SEO keyword coverage">📈 Analyze SEO</button>
-          </div>
-          <div id="seo-loading" style="display:none;" class="score-label">Analyzing keyword coverage...</div>
-          <div id="seo-content" style="display:none;">
-            <div class="flesch-score-row">
-              <span id="seo-score-number" class="flesch-number">—</span>
-              <span id="seo-topic" class="flesch-grade">—</span>
-            </div>
-            <div class="score-bar-container">
-              <div id="seo-score-bar" class="score-bar" style="width: 0%"></div>
-            </div>
-            <p id="seo-summary" class="score-label"></p>
-            <div id="seo-keywords" class="seo-keywords"></div>
-          </div>
-          <div id="seo-empty" class="score-label">Analyze to see keyword coverage and placement hints.</div>
-        </div>
-
-        <!-- Stats -->
-        <div class="overview-card">
-          <h3>Issue Breakdown</h3>
-          <div id="issue-breakdown" class="issue-breakdown"></div>
-        </div>
+        </details>
       </div>
     </div>
 
