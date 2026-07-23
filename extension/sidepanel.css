@@ -867,6 +867,18 @@ header h1 {
 ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
 
 /* --- Settings Tab --- */
+#tab-settings .overview-card {
+  padding: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+#tab-settings .overview-card h3 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+
 .settings-desc { font-size: 12px; color: var(--text-secondary); margin: 4px 0 12px; }
 .settings-actions { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
 
