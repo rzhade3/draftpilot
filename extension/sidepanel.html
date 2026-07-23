@@ -47,13 +47,13 @@
       <!-- Connection status -->
       <div id="status-bar">
         <span id="status-dot"></span>
-        <span id="status-text">Connecting to backend…</span>
+        <span id="status-text">Connecting…</span>
       </div>
 
       <!-- Setup instructions (shown only when the backend is unavailable) -->
       <div id="setup-help" hidden>
-        <p class="setup-title">DraftPilot backend not detected</p>
-        <p>The extension talks to a local native-messaging host. To set it up:</p>
+        <p class="setup-title">DraftPilot can't connect</p>
+        <p>The extension needs a local helper to run. To set it up:</p>
         <ol>
           <li>
             <strong>Register the backend host</strong> (once, and after updates):
@@ -92,7 +92,7 @@ go run ./cmd/installhost</code></pre>
         <!-- Hero: Publish Readiness -->
         <div id="publish-readiness" class="overview-hero">
           <div class="hero-header">
-            <span id="publish-badge" class="publish-badge not-ready">Not Analyzed</span>
+            <span id="publish-badge" class="publish-badge not-ready">Waiting for analysis</span>
           </div>
           <p id="publish-summary" class="hero-summary">Analyze your document to check publish readiness</p>
           <div id="issue-breakdown" class="issue-breakdown"></div>
@@ -142,7 +142,7 @@ go run ./cmd/installhost</code></pre>
             </div>
             <!-- AI Detection -->
             <div class="metric-cell">
-              <span class="metric-label">AI Score</span>
+              <span class="metric-label">AI Likelihood</span>
               <div id="ai-detect-loading" style="display:none;" class="metric-empty">...</div>
               <div id="ai-detect-content" style="display:none;">
                 <span id="ai-score-number" class="metric-number">—</span>
@@ -170,7 +170,7 @@ go run ./cmd/installhost</code></pre>
         <details class="deep-dive" id="fact-check-card">
           <summary class="deep-dive-trigger">
             <span>Fact Check</span>
-            <button id="btn-fact-extract" class="btn-sm" title="Extract factual claims">🔍 Extract</button>
+            <button id="btn-fact-extract" class="btn-sm" title="Extract factual claims from document">Extract claims</button>
           </summary>
           <div class="deep-dive-body">
             <div id="fact-check-loading" style="display:none;" class="score-label">Extracting factual claims...</div>
@@ -185,7 +185,7 @@ go run ./cmd/installhost</code></pre>
         <details class="deep-dive" id="seo-card">
           <summary class="deep-dive-trigger">
             <span>SEO Coverage</span>
-            <button id="btn-seo-analyze" class="btn-sm" title="Analyze SEO keyword coverage">📈 Analyze</button>
+            <button id="btn-seo-analyze" class="btn-sm" title="Analyze SEO keyword coverage">Check keywords</button>
           </summary>
           <div class="deep-dive-body">
             <div id="seo-loading" style="display:none;" class="score-label">Analyzing keyword coverage...</div>
@@ -200,7 +200,7 @@ go run ./cmd/installhost</code></pre>
               <p id="seo-summary" class="score-label"></p>
               <div id="seo-keywords" class="seo-keywords"></div>
             </div>
-            <div id="seo-empty" class="score-label">Analyze to see keyword coverage and placement hints.</div>
+            <div id="seo-empty" class="score-label">Check keywords to see how well your document covers its topic.</div>
           </div>
         </details>
       </div>
@@ -234,7 +234,7 @@ go run ./cmd/installhost</code></pre>
       </div>
       <div id="chat-messages"></div>
       <div id="chat-input-container">
-        <textarea id="chat-input" placeholder="Ask me anything about your document..." rows="2" aria-label="Chat message"></textarea>
+        <textarea id="chat-input" placeholder="Ask about your document…" rows="2" aria-label="Chat message"></textarea>
         <button id="btn-send" title="Send message">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
@@ -248,7 +248,7 @@ go run ./cmd/installhost</code></pre>
       <!-- Memory section -->
       <div class="overview-card">
         <h3>Memory</h3>
-        <p class="settings-desc">DraftPilot remembers your documents, past analyses, and writing preferences.</p>
+        <p class="settings-desc">DraftPilot remembers your documents, past analyses, and writing style over time.</p>
         <div id="memory-list" class="memory-list">
           <p class="score-label">Loading...</p>
         </div>

@@ -44,7 +44,7 @@ async function checkServer() {
     const response = await sendMessage({ type: "HEALTH_CHECK" });
     if (response?.status === "ok") {
       statusDot.className = "connected";
-      statusText.textContent = "Backend ready";
+      statusText.textContent = "Connected";
       if (setupHelp) setupHelp.hidden = true;
       btnAnalyze.disabled = false;
       return true;
@@ -53,7 +53,7 @@ async function checkServer() {
     // falls through
   }
   statusDot.className = "error";
-  statusText.textContent = "Backend unavailable — see setup steps below";
+  statusText.textContent = "Can't connect — see setup steps below";
   if (setupHelp) setupHelp.hidden = false;
   btnAnalyze.disabled = true;
   return false;
@@ -259,7 +259,7 @@ function displayResults(result) {
         <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
         <polyline points="22 4 12 14.01 9 11.01"/>
       </svg>
-      <p>Your document looks great! No suggestions.</p>
+      <p>No issues found — your document is in good shape.</p>
     `;
     suggestionsEmpty.style.display = "flex";
     suggestionsList.style.display = "none";
@@ -326,7 +326,7 @@ function renderSuggestion(suggestion, index) {
       </div>
       <p class="suggestion-explanation">${escapeHtml(suggestion.explanation)}</p>
       <div class="suggestion-actions">
-        <button class="btn-accept" data-id="${id}">Accept</button>
+        <button class="btn-accept" data-id="${id}">Apply</button>
         <button class="btn-dismiss" data-id="${id}">Dismiss</button>
       </div>
     </div>
@@ -384,15 +384,15 @@ function attachSuggestionListeners() {
           currentSuggestions = currentSuggestions.filter((s) => s.id !== id);
           suggestionCount.textContent = currentSuggestions.length;
           if (currentSuggestions.length === 0) {
-            suggestionsEmpty.innerHTML = `<p>All suggestions applied! ✨</p>`;
+            suggestionsEmpty.innerHTML = `<p>All suggestions applied.</p>`;
             suggestionsEmpty.style.display = "flex";
           }
         }, 300);
       } catch (err) {
         console.error("[DraftPilot] Apply suggestion failed:", err, { suggestion });
-        btn.textContent = "Failed";
+        btn.textContent = "Couldn't apply";
         btn.title = err?.message || "Unknown error";
-        setTimeout(() => { btn.textContent = "Accept"; btn.disabled = false; }, 2000);
+        setTimeout(() => { btn.textContent = "Apply"; btn.disabled = false; }, 2000);
       }
     });
   });
@@ -757,7 +757,7 @@ async function runAIDetection(text) {
   } catch (err) {
     loading.style.display = "none";
     empty.style.display = "block";
-    empty.textContent = "Detection failed";
+    empty.textContent = "Couldn't run AI detection. Try analyzing again.";
   }
 }
 
@@ -1126,7 +1126,7 @@ async function loadMemoryList() {
 
     memoryList.innerHTML = html;
   } catch (err) {
-    memoryList.innerHTML = `<p class="score-label">Could not load memories</p>`;
+    memoryList.innerHTML = `<p class="score-label">Couldn't load memories. Try reopening the panel.</p>`;
   }
 }
 
