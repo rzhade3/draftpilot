@@ -3,7 +3,6 @@ let currentSuggestions = [];
 let chatHistory = [];
 let currentDocText = "";
 let currentDocId = "";
-let currentTabId = null;
 let currentAnalysisId = null;
 let conversationId = crypto.randomUUID();
 let isAnalyzing = false;
@@ -23,6 +22,7 @@ const issueBreakdown = document.getElementById("issue-breakdown");
 const chatMessages = document.getElementById("chat-messages");
 const chatInput = document.getElementById("chat-input");
 const btnSend = document.getElementById("btn-send");
+const btnNewChat = document.getElementById("btn-new-chat");
 
 // Tab switching
 document.querySelectorAll(".tab").forEach((tab) => {
@@ -73,18 +73,21 @@ function sendMessage(msg) {
   });
 }
 
+// Request the current doc's text + ids from the content script/background.
+function requestDocText() {
+  return new Promise((resolve) => {
+    chrome.runtime.sendMessage({ type: "GET_DOC_TEXT" }, resolve);
+  });
+}
+
 // Get document text from content script
 async function getDocumentText() {
-  return new Promise((resolve) => {
-    chrome.runtime.sendMessage({ type: "GET_DOC_TEXT" }, (response) => {
-      if (response?.docId) {
-        currentDocId = response.docId;
-        loadTargetTone(response.docId);
-      }
-      if (response?.tabId) currentTabId = response.tabId;
-      resolve(response?.text || "");
-    });
-  });
+  const response = await requestDocText();
+  if (response?.docId) {
+    currentDocId = response.docId;
+    loadTargetTone(response.docId);
+  }
+  return response?.text || "";
 }
 
 // Target tone — inline editable pill
@@ -211,6 +214,13 @@ function showError(message) {
 // Display results
 function displayResults(result) {
   currentSuggestions = result.suggestions || [];
+  // Guarantee a stable id per suggestion. The backend assigns dense ids
+  // (s0..sN) on fresh analyses, but older persisted results may predate that;
+  // synthesize a fallback so cards are always identified by id, never by array
+  // position (which shifts as suggestions are accepted/dismissed).
+  currentSuggestions.forEach((s, i) => {
+    if (s && !s.id) s.id = `s${i}`;
+  });
 
   // Suggestions tab
   suggestionCount.textContent = currentSuggestions.length;
@@ -265,8 +275,9 @@ function sanitizeEnum(value, allowed, fallback) {
 function renderSuggestion(suggestion, index) {
   const category = sanitizeEnum(suggestion.category, VALID_CATEGORIES, "style");
   const severity = sanitizeEnum(suggestion.severity, VALID_SEVERITIES, "info");
+  const id = escapeHtml(suggestion.id || `s${index}`);
   return `
-    <div class="suggestion-card" data-index="${index}">
+    <div class="suggestion-card" data-id="${id}">
       <div class="suggestion-header">
         <span class="suggestion-category ${category}">${escapeHtml(category)}</span>
         <span class="severity-dot ${severity}" title="${escapeHtml(severity)}"></span>
@@ -278,18 +289,36 @@ function renderSuggestion(suggestion, index) {
       </div>
       <p class="suggestion-explanation">${escapeHtml(suggestion.explanation)}</p>
       <div class="suggestion-actions">
-        <button class="btn-accept" data-index="${index}">Accept</button>
-        <button class="btn-dismiss" data-index="${index}">Dismiss</button>
+        <button class="btn-accept" data-id="${id}">Accept</button>
+        <button class="btn-dismiss" data-id="${id}">Dismiss</button>
       </div>
     </div>
   `;
 }
 
 function attachSuggestionListeners() {
+  // Record an accept/dismiss decision so backend memory + the persisted
+  // last_result stay in sync (the backend prunes the suggestion by id).
+  const reportSuggestionAction = (suggestion, action) => {
+    sendMessage({
+      type: "SUGGESTION_ACTION",
+      data: {
+        docId: currentDocId,
+        analysisId: currentAnalysisId,
+        suggestionId: suggestion.id,
+        category: suggestion.category,
+        severity: suggestion.severity,
+        originalText: suggestion.originalText,
+        replacement: suggestion.replacement,
+        action,
+      },
+    }).catch(() => {});
+  };
+
   document.querySelectorAll(".btn-accept").forEach((btn) => {
     btn.addEventListener("click", async (e) => {
-      const idx = parseInt(e.target.dataset.index);
-      const suggestion = currentSuggestions[idx];
+      const id = e.target.dataset.id;
+      const suggestion = currentSuggestions.find((s) => s.id === id);
       if (!suggestion) return;
 
       btn.textContent = "Applying...";
@@ -306,18 +335,7 @@ function attachSuggestionListeners() {
         });
 
         // Report accepted action to memory
-        sendMessage({
-          type: "SUGGESTION_ACTION",
-          data: {
-            docId: currentDocId,
-            analysisId: currentAnalysisId,
-            category: suggestion.category,
-            severity: suggestion.severity,
-            originalText: suggestion.originalText,
-            replacement: suggestion.replacement,
-            action: "accepted",
-          },
-        }).catch(() => {});
+        reportSuggestionAction(suggestion, "accepted");
 
         // Remove the card with animation
         const card = btn.closest(".suggestion-card");
@@ -326,7 +344,7 @@ function attachSuggestionListeners() {
         card.style.transition = "all 0.3s";
         setTimeout(() => {
           card.remove();
-          currentSuggestions.splice(idx, 1);
+          currentSuggestions = currentSuggestions.filter((s) => s.id !== id);
           suggestionCount.textContent = currentSuggestions.length;
           if (currentSuggestions.length === 0) {
             suggestionsEmpty.innerHTML = `<p>All suggestions applied! ✨</p>`;
@@ -334,7 +352,9 @@ function attachSuggestionListeners() {
           }
         }, 300);
       } catch (err) {
+        console.error("[DraftPilot] Apply suggestion failed:", err, { suggestion });
         btn.textContent = "Failed";
+        btn.title = err?.message || "Unknown error";
         setTimeout(() => { btn.textContent = "Accept"; btn.disabled = false; }, 2000);
       }
     });
@@ -342,23 +362,12 @@ function attachSuggestionListeners() {
 
   document.querySelectorAll(".btn-dismiss").forEach((btn) => {
     btn.addEventListener("click", (e) => {
-      const idx = parseInt(e.target.dataset.index);
-      const suggestion = currentSuggestions[idx];
+      const id = e.target.dataset.id;
+      const suggestion = currentSuggestions.find((s) => s.id === id);
 
       // Report dismissed action to memory
       if (suggestion) {
-        sendMessage({
-          type: "SUGGESTION_ACTION",
-          data: {
-            docId: currentDocId,
-            analysisId: currentAnalysisId,
-            category: suggestion.category,
-            severity: suggestion.severity,
-            originalText: suggestion.originalText,
-            replacement: suggestion.replacement,
-            action: "dismissed",
-          },
-        }).catch(() => {});
+        reportSuggestionAction(suggestion, "dismissed");
 
         // Drop the doc anchor so dismissed suggestions leave no metadata behind.
         if (suggestion.id) {
@@ -372,7 +381,7 @@ function attachSuggestionListeners() {
       card.style.transition = "all 0.3s";
       setTimeout(() => {
         card.remove();
-        currentSuggestions.splice(idx, 1);
+        currentSuggestions = currentSuggestions.filter((s) => s.id !== id);
         suggestionCount.textContent = currentSuggestions.length;
       }, 300);
     });
@@ -380,6 +389,30 @@ function attachSuggestionListeners() {
 }
 
 // Chat
+const CHAT_WELCOME = "Hi! I'm DraftPilot, your writing assistant. Ask me to help edit, rephrase, or improve your document. I can also answer questions about writing style and grammar.";
+
+function renderChatWelcome() {
+  chatMessages.innerHTML = "";
+  appendChatMessage("assistant", CHAT_WELCOME);
+}
+
+// Clear the current conversation and start a fresh one. Rotating the
+// conversationId gives an empty server-side history; we also purge the
+// abandoned conversation's stored messages as best-effort cleanup.
+function startNewConversation() {
+  if (isChatting) return;
+  const previousId = conversationId;
+  conversationId = crypto.randomUUID();
+  renderChatWelcome();
+  chatInput.value = "";
+  chatInput.focus();
+  if (currentDocId && previousId) {
+    sendMessage({ type: "CLEAR_CONVERSATION", docId: currentDocId, conversationId: previousId }).catch(() => {});
+  }
+}
+
+renderChatWelcome();
+btnNewChat.addEventListener("click", startNewConversation);
 btnSend.addEventListener("click", sendChatMessage);
 chatInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) {
@@ -938,15 +971,12 @@ function showMainContent() {
 
 async function loadDocContext() {
   try {
-    const response = await new Promise((resolve) => {
-      chrome.runtime.sendMessage({ type: "GET_DOC_TEXT" }, resolve);
-    });
+    const response = await requestDocText();
     if (response?.docId) {
       currentDocId = response.docId;
       loadTargetTone(response.docId);
       loadLastResult(response.docId);
     }
-    if (response?.tabId) currentTabId = response.tabId;
     if (response?.text) {
       currentDocText = response.text;
       displayFlesch(currentDocText);

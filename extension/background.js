@@ -89,15 +89,19 @@ function extractTabId(url) {
   return match ? `t.${match[1]}` : null;
 }
 
-// Fetch document content via Google Docs API (with tabs support)
+// Fetch document content via Google Docs API (with tabs support).
+// `cache: "no-store"` is important: we read live named-range IDs and indices
+// and immediately act on them, so a cached (stale) copy would point at
+// named ranges/positions that no longer exist and make batchUpdate fail.
 async function getDocumentText(docId) {
   const token = await getAuthToken();
   const apiUrl = `https://docs.googleapis.com/v1/documents/${docId}?includeTabsContent=true`;
-  const res = await fetch(apiUrl, { headers: { Authorization: `Bearer ${token}` } });
+  const opts = (t) => ({ headers: { Authorization: `Bearer ${t}` }, cache: "no-store" });
+  const res = await fetch(apiUrl, opts(token));
   if (res.status === 401) {
     await new Promise((resolve) => chrome.identity.removeCachedAuthToken({ token }, resolve));
     const newToken = await getAuthToken();
-    const retry = await fetch(apiUrl, { headers: { Authorization: `Bearer ${newToken}` } });
+    const retry = await fetch(apiUrl, opts(newToken));
     if (!retry.ok) throw new Error(`Docs API error: ${retry.status}`);
     return retry.json();
   }
@@ -173,6 +177,10 @@ function extractTextFromDoc(doc, tabId) {
 const ANCHOR_PREFIX = "DP_SUG:";
 const anchorName = (suggestionId) => `${ANCHOR_PREFIX}${suggestionId}`;
 
+// Prefix for all DraftPilot debug logging so it's easy to filter in the
+// service-worker console.
+const LOG = "[DraftPilot]";
+
 // Issue a Docs API batchUpdate, transparently refreshing the OAuth token on 401.
 async function docsBatchUpdate(docId, requests) {
   if (!requests || requests.length === 0) return null;
@@ -193,6 +201,7 @@ async function docsBatchUpdate(docId, requests) {
   }
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
+    console.error(LOG, "docsBatchUpdate failed", res.status, err?.error?.message, requests);
     throw new Error(err.error?.message || `Docs API error: ${res.status}`);
   }
   return res.json();
@@ -219,6 +228,17 @@ function buildTextIndex(body) {
     }
   }
   return { fullText, map };
+}
+
+// Extract the document text covered by [startIndex, endIndex) within a body.
+// Uses the same char→index map as buildTextIndex so it works across runs.
+function getTextInRange(body, startIndex, endIndex) {
+  const { fullText, map } = buildTextIndex(body);
+  let out = "";
+  for (let k = 0; k < map.length; k++) {
+    if (map[k] >= startIndex && map[k] < endIndex) out += fullText[k];
+  }
+  return out;
 }
 
 // Locate originalText in the body, using surrounding context to disambiguate
@@ -309,36 +329,62 @@ async function applyReplacement(docId, { originalText, replacement, contextBefor
   const tabScope = tabId ? { tabId } : {};
 
   // 1. NamedRange anchor.
+  const body = getTabBody(doc, tabId);
   if (suggestionId) {
     const anchor = findAnchor(doc, tabId, anchorName(suggestionId));
-    if (anchor) {
-      return docsBatchUpdate(docId, [
-        { deleteNamedRange: { namedRangeId: anchor.namedRangeId } },
-        { deleteContentRange: { range: { startIndex: anchor.startIndex, endIndex: anchor.endIndex, ...tabScope } } },
-        { insertText: { location: { index: anchor.startIndex, ...tabScope }, text: replacement } },
-      ]);
+    // Only trust the anchor if it still spans a real, non-empty range AND that
+    // range still holds the originalText. Docs auto-adjusts NamedRange indices
+    // as the doc is edited, so an anchor can drift onto unrelated text; deleting
+    // by a drifted range would replace the wrong span (looks like "it only
+    // deleted"). Verifying the covered text guards against that.
+    const usable =
+      anchor &&
+      Number.isInteger(anchor.startIndex) &&
+      Number.isInteger(anchor.endIndex) &&
+      anchor.endIndex > anchor.startIndex;
+    if (usable) {
+      const anchoredText = getTextInRange(body, anchor.startIndex, anchor.endIndex);
+      const matches = !originalText || anchoredText === originalText;
+      if (matches) {
+        // The replacement itself is the only thing that must succeed. Deleting the
+        // anchored content also removes the now-empty NamedRange, so we don't put
+        // the (non-essential) deleteNamedRange in this atomic batch — if the
+        // NamedRange id were stale it would abort the whole edit.
+        const res = await docsBatchUpdate(docId, [
+          { deleteContentRange: { range: { startIndex: anchor.startIndex, endIndex: anchor.endIndex, ...tabScope } } },
+          { insertText: { location: { index: anchor.startIndex, ...tabScope }, text: replacement } },
+        ]);
+        // Best-effort cleanup in case the range lingered; never let it fail the apply.
+        docsBatchUpdate(docId, [{ deleteNamedRange: { namedRangeId: anchor.namedRangeId } }]).catch(() => {});
+        return res;
+      }
+      console.warn(LOG, "anchor drifted (text mismatch), using text search", { anchoredText, originalText });
     }
   }
 
   // 2/3. Context-aware search, then first-match fallback.
-  const body = getTabBody(doc, tabId);
   const range =
     findRangeWithContext(body, { contextBefore, originalText, contextAfter }) ||
     findFirstTextRange(body, originalText);
 
-  let requests;
   if (range) {
-    requests = [
+    return docsBatchUpdate(docId, [
       { deleteContentRange: { range: { startIndex: range.startIndex, endIndex: range.endIndex, ...tabScope } } },
       { insertText: { location: { index: range.startIndex, ...tabScope }, text: replacement } },
-    ];
-  } else {
-    // 4. Last resort.
-    const replaceReq = { containsText: { text: originalText, matchCase: true }, replaceText: replacement };
-    if (tabId) replaceReq.tabsCriteria = { tabIds: [tabId] };
-    requests = [{ replaceAllText: replaceReq }];
+    ]);
   }
-  return docsBatchUpdate(docId, requests);
+
+  // 4. Last resort: replaceAllText. Unlike the paths above this silently does
+  // nothing when the text isn't found (occurrencesChanged: 0), so surface that
+  // as an error instead of falsely reporting success.
+  const replaceReq = { containsText: { text: originalText, matchCase: true }, replaceText: replacement };
+  if (tabId) replaceReq.tabsCriteria = { tabIds: [tabId] };
+  const result = await docsBatchUpdate(docId, [{ replaceAllText: replaceReq }]);
+  const changed = result?.replies?.[0]?.replaceAllText?.occurrencesChanged || 0;
+  if (!changed) {
+    throw new Error("Couldn't locate the suggestion's text in the document (it may have been edited or deleted).");
+  }
+  return result;
 }
 
 // Create NamedRange anchors for a set of suggestions so they can be applied
@@ -360,14 +406,15 @@ async function createAnchors(docId, tabId, suggestions) {
   }
 
   let placed = 0;
+  const skipped = [];
   for (const s of list) {
-    if (!s?.id || !s.originalText) continue;
+    if (!s?.id || !s.originalText) { skipped.push({ id: s?.id, reason: "no id/originalText" }); continue; }
     const range = findRangeWithContext(body, {
       contextBefore: s.contextBefore,
       originalText: s.originalText,
       contextAfter: s.contextAfter,
     });
-    if (!range) continue;
+    if (!range) { skipped.push({ id: s.id, reason: "text not found", originalText: s.originalText }); continue; }
     requests.push({
       createNamedRange: {
         name: anchorName(s.id),
@@ -377,9 +424,9 @@ async function createAnchors(docId, tabId, suggestions) {
     placed++;
   }
 
+  console.log(LOG, "createAnchors", { total: list.length, placed, skipped });
   await docsBatchUpdate(docId, requests);
-  return { placed, total: list.length };
-}
+  return { placed, total: list.length };}
 
 // Remove a single suggestion's anchor (e.g. when dismissed), if present.
 async function removeAnchor(docId, tabId, suggestionId) {
@@ -561,17 +608,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  if (message.type === "GET_DASHBOARD") {
-    handleGetDashboard().then(sendResponse).catch((err) =>
+  if (message.type === "GET_MEMORY_SUMMARY") {
+    handleGetMemorySummary().then(sendResponse).catch((err) =>
       sendResponse({ error: err.message })
     );
     return true;
   }
 
-  if (message.type === "GET_MEMORY_SUMMARY") {
-    handleGetMemorySummary().then(sendResponse).catch((err) =>
-      sendResponse({ error: err.message })
-    );
+  if (message.type === "CLEAR_CONVERSATION") {
+    handleClearConversation(message.docId, message.conversationId)
+      .then(sendResponse)
+      .catch((err) => sendResponse({ error: err.message }));
     return true;
   }
 
@@ -721,16 +768,16 @@ async function handleSuggestionAction(data) {
   return nativeRequest("SUGGESTION_ACTION", data);
 }
 
-async function handleGetDashboard() {
-  return nativeRequest("GET_DASHBOARD");
-}
-
 async function handleGetMemorySummary() {
   return nativeRequest("GET_MEMORY_SUMMARY");
 }
 
 async function handleClearMemory(docId) {
   return nativeRequest("CLEAR_DOC_MEMORY", { docId });
+}
+
+async function handleClearConversation(docId, conversationId) {
+  return nativeRequest("CLEAR_CONVERSATION", { docId, conversationId });
 }
 
 async function handleClearAllMemory() {
@@ -742,7 +789,7 @@ async function handleAIDetect(text) {
 }
 
 async function handleSEO(text, docId) {
-  return nativeRequest("SEO", { text, docId });
+  return nativeRequest("SEO_ANALYZE", { text, docId });
 }
 
 async function handleFactCheckExtract(text, docId) {

@@ -137,22 +137,20 @@ func (a *App) Dispatch(ctx context.Context, reqType string, payload json.RawMess
 		return a.getLastResult(payload)
 	case "CHAT":
 		return a.chat(ctx, payload)
+	case "CLEAR_CONVERSATION":
+		return a.clearConversation(payload)
 	case "FACT_CHECK_EXTRACT":
 		return a.factCheckExtract(ctx, payload)
 	case "FACT_CHECK_VERIFY":
 		return a.factCheckVerify(ctx, payload)
-	case "SEO":
+	case "SEO_ANALYZE":
 		return a.seo(ctx, payload)
 	case "AI_DETECT":
 		return a.aiDetect(payload)
 	case "SUGGESTION_ACTION":
 		return a.suggestionAction(payload)
-	case "GET_DASHBOARD":
-		return a.store.GetDashboard()
 	case "GET_MEMORY_SUMMARY":
 		return a.store.GetMemorySummary()
-	case "GET_DOCUMENT_HISTORY":
-		return a.getDocumentHistory(payload)
 	case "CLEAR_DOC_MEMORY":
 		return a.clearDocMemory(payload)
 	case "CLEAR_ALL_MEMORY":
@@ -169,7 +167,10 @@ func decode(payload json.RawMessage, v any) error {
 	if len(payload) == 0 {
 		return nil
 	}
-	return json.Unmarshal(payload, v)
+	if err := json.Unmarshal(payload, v); err != nil {
+		return badRequest("invalid payload: %v", err)
+	}
+	return nil
 }
 
 // --- Response / model types ---
@@ -209,7 +210,7 @@ type analyzePayload struct {
 func (a *App) analyze(ctx context.Context, payload json.RawMessage) (any, error) {
 	var p analyzePayload
 	if err := decode(payload, &p); err != nil {
-		return nil, badRequest("invalid payload: %v", err)
+		return nil, err
 	}
 	if strings.TrimSpace(p.Text) == "" {
 		return nil, badRequest("Missing 'text' field in request body")
@@ -300,7 +301,6 @@ Apply these rules deterministically — given the same document, you must always
 - Return at most %d suggestions. If more exist, keep the highest-severity ones in document order.
 
 For each issue found, provide:
-- id: a unique string id (e.g., "s1", "s2")
 - category: one of "grammar", "tone", "style", "clarity", "conciseness"
 - severity: one of "error", "warning", "info"
 - originalText: the exact text that should be changed
@@ -332,9 +332,9 @@ var severityRank = map[string]int{"error": 0, "warning": 1, "info": 2}
 func sanitizeAnalysisResult(raw map[string]any) AnalysisResult {
 	var suggestions []Suggestion
 	if arr, ok := raw["suggestions"].([]any); ok {
-		for i, item := range arr {
+		for _, item := range arr {
 			if m, ok := item.(map[string]any); ok {
-				suggestions = append(suggestions, sanitizeSuggestion(m, i))
+				suggestions = append(suggestions, sanitizeSuggestion(m))
 			}
 		}
 	}
@@ -374,6 +374,15 @@ func sanitizeAnalysisResult(raw map[string]any) AnalysisResult {
 		deduped = []Suggestion{}
 	}
 
+	// Assign IDs here — after dedup, sort, and truncation — so they are dense,
+	// unique, and match final display order. IDs are only used by the extension
+	// to name NamedRange anchors (DP_SUG:<id>); letting the model supply them
+	// risked collisions (duplicate/repeated ids -> colliding anchor names ->
+	// applying one suggestion could edit another's location).
+	for i := range deduped {
+		deduped[i].ID = fmt.Sprintf("s%d", i)
+	}
+
 	return AnalysisResult{
 		Suggestions:         deduped,
 		OverallTone:         asStringOr(raw["overallTone"], "neutral"),
@@ -396,13 +405,8 @@ var validConfidences = set("low", "medium", "high")
 var validSEORelevance = set("primary", "secondary")
 var validSEOStatus = set("well-covered", "underused", "missing")
 
-func sanitizeSuggestion(raw map[string]any, index int) Suggestion {
-	id := asString(raw["id"])
-	if id == "" {
-		id = fmt.Sprintf("s%d", index)
-	}
+func sanitizeSuggestion(raw map[string]any) Suggestion {
 	return Suggestion{
-		ID:             id,
 		Category:       oneOf(asString(raw["category"]), validCategories, "style"),
 		Severity:       oneOf(asString(raw["severity"]), validSeverities, "info"),
 		OriginalText:   asString(raw["originalText"]),
@@ -441,7 +445,7 @@ type setTonePayload struct {
 func (a *App) setTargetTone(payload json.RawMessage) (any, error) {
 	var p setTonePayload
 	if err := decode(payload, &p); err != nil {
-		return nil, badRequest("invalid payload: %v", err)
+		return nil, err
 	}
 	if p.DocID == "" {
 		return nil, badRequest("Missing 'docId'")
@@ -481,7 +485,7 @@ type chatPayload struct {
 func (a *App) chat(ctx context.Context, payload json.RawMessage) (any, error) {
 	var p chatPayload
 	if err := decode(payload, &p); err != nil {
-		return nil, badRequest("invalid payload: %v", err)
+		return nil, err
 	}
 	if strings.TrimSpace(p.Message) == "" {
 		return nil, badRequest("Missing 'message' field in request body")
@@ -540,6 +544,25 @@ You can include multiple SUGGESTED_EDIT blocks if needed. Include explanation ou
 	return map[string]string{"response": response, "conversationId": p.ConversationID}, nil
 }
 
+type clearConversationPayload struct {
+	DocID          string `json:"docId"`
+	ConversationID string `json:"conversationId"`
+}
+
+// clearConversation purges a single chat conversation's stored history so the
+// user can start fresh. The client also rotates to a new conversationId, so
+// this is a best-effort cleanup of the abandoned conversation's messages.
+func (a *App) clearConversation(payload json.RawMessage) (any, error) {
+	var p clearConversationPayload
+	if err := decode(payload, &p); err != nil {
+		return nil, err
+	}
+	if err := a.store.DeleteConversation(p.DocID, p.ConversationID); err != nil {
+		return nil, err
+	}
+	return map[string]bool{"success": true}, nil
+}
+
 // --- Fact check ---
 
 type ExtractedClaim struct {
@@ -555,7 +578,7 @@ type textDocPayload struct {
 func (a *App) factCheckExtract(ctx context.Context, payload json.RawMessage) (any, error) {
 	var p textDocPayload
 	if err := decode(payload, &p); err != nil {
-		return nil, badRequest("invalid payload: %v", err)
+		return nil, err
 	}
 	if strings.TrimSpace(p.Text) == "" {
 		return nil, badRequest("Missing 'text' field")
@@ -636,7 +659,7 @@ type verifyPayload struct {
 func (a *App) factCheckVerify(ctx context.Context, payload json.RawMessage) (any, error) {
 	var p verifyPayload
 	if err := decode(payload, &p); err != nil {
-		return nil, badRequest("invalid payload: %v", err)
+		return nil, err
 	}
 	if strings.TrimSpace(p.Claim) == "" {
 		return nil, badRequest("Missing 'claim' field")
@@ -748,7 +771,7 @@ type SEOResult struct {
 func (a *App) seo(ctx context.Context, payload json.RawMessage) (any, error) {
 	var p textDocPayload
 	if err := decode(payload, &p); err != nil {
-		return nil, badRequest("invalid payload: %v", err)
+		return nil, err
 	}
 	if strings.TrimSpace(p.Text) == "" {
 		return nil, badRequest("Missing 'text' field")
@@ -855,7 +878,7 @@ type aiDetectPayload struct {
 func (a *App) aiDetect(payload json.RawMessage) (any, error) {
 	var p aiDetectPayload
 	if err := decode(payload, &p); err != nil {
-		return nil, badRequest("invalid payload: %v", err)
+		return nil, err
 	}
 	if strings.TrimSpace(p.Text) == "" {
 		return nil, badRequest("Missing 'text' field")
@@ -880,6 +903,7 @@ var validSources = set("analyze", "chat")
 type suggestionActionPayload struct {
 	DocID        string `json:"docId"`
 	AnalysisID   *int64 `json:"analysisId"`
+	SuggestionID string `json:"suggestionId"`
 	Category     string `json:"category"`
 	Severity     string `json:"severity"`
 	OriginalText string `json:"originalText"`
@@ -891,7 +915,7 @@ type suggestionActionPayload struct {
 func (a *App) suggestionAction(payload json.RawMessage) (any, error) {
 	var p suggestionActionPayload
 	if err := decode(payload, &p); err != nil {
-		return nil, badRequest("invalid payload: %v", err)
+		return nil, err
 	}
 	if p.DocID == "" || p.Action == "" || !validActions[p.Action] {
 		return nil, badRequest("Missing or invalid required fields")
@@ -908,16 +932,13 @@ func (a *App) suggestionAction(payload json.RawMessage) (any, error) {
 	}); err != nil {
 		return nil, err
 	}
-	return map[string]bool{"success": true}, nil
-}
-
-func (a *App) getDocumentHistory(payload json.RawMessage) (any, error) {
-	var p docIDPayload
-	_ = decode(payload, &p)
-	if p.DocID == "" {
-		return nil, badRequest("Missing 'docId'")
+	// A resolved (accepted/dismissed) suggestion must not reappear when the panel
+	// reloads and re-fetches the stored analysis, so prune it from last_result.
+	// Best-effort and atomic in the store; never fail the action over it.
+	if p.SuggestionID != "" {
+		_ = a.store.RemoveSuggestionFromLastResult(p.DocID, p.SuggestionID)
 	}
-	return a.store.GetDocumentHistory(p.DocID)
+	return map[string]bool{"success": true}, nil
 }
 
 func (a *App) clearDocMemory(payload json.RawMessage) (any, error) {

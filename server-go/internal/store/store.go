@@ -172,6 +172,67 @@ func (s *Store) GetLastResult(docID string) (json.RawMessage, error) {
 	return json.RawMessage(raw.String), nil
 }
 
+// RemoveSuggestionFromLastResult atomically drops the suggestion with the given
+// id from the document's stored analysis result. Accepted/dismissed suggestions
+// must not reappear when the panel reloads and re-fetches last_result. The
+// read-modify-write runs in a single transaction so concurrent actions on the
+// same doc can't clobber each other's edits. Missing docs/results or ids are a
+// no-op (nil error).
+func (s *Store) RemoveSuggestionFromLastResult(docID, suggestionID string) error {
+	if docID == "" || suggestionID == "" {
+		return nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var raw sql.NullString
+	err = tx.QueryRow("SELECT last_result FROM documents WHERE doc_id = ?", docID).Scan(&raw)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil
+		}
+		return err
+	}
+	if !raw.Valid || raw.String == "" {
+		return nil
+	}
+
+	var result map[string]any
+	if err := json.Unmarshal([]byte(raw.String), &result); err != nil {
+		return nil // malformed stored result: leave it untouched
+	}
+	arr, ok := result["suggestions"].([]any)
+	if !ok {
+		return nil
+	}
+	kept := make([]any, 0, len(arr))
+	removed := false
+	for _, item := range arr {
+		if m, ok := item.(map[string]any); ok {
+			if id, _ := m["id"].(string); id == suggestionID {
+				removed = true
+				continue
+			}
+		}
+		kept = append(kept, item)
+	}
+	if !removed {
+		return nil
+	}
+	result["suggestions"] = kept
+	updated, err := json.Marshal(result)
+	if err != nil {
+		return nil
+	}
+	if _, err := tx.Exec("UPDATE documents SET last_result = ? WHERE doc_id = ?", string(updated), docID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 func (s *Store) GetAnalysisCount(docID string) (int, error) {
 	var n int
 	err := s.db.QueryRow("SELECT analysis_count FROM documents WHERE doc_id = ?", docID).Scan(&n)
@@ -296,6 +357,19 @@ func (s *Store) GetChatHistory(docID, conversationID string, limit int) ([]ChatM
 	return msgs, rows.Err()
 }
 
+// DeleteConversation removes all stored messages for a single chat conversation,
+// so "clear conversation" purges its history without touching other
+// conversations or document memory. Missing ids are a safe no-op.
+func (s *Store) DeleteConversation(docID, conversationID string) error {
+	if docID == "" || conversationID == "" {
+		return nil
+	}
+	_, err := s.db.Exec(
+		"DELETE FROM chat_history WHERE doc_id = ? AND conversation_id = ?",
+		docID, conversationID)
+	return err
+}
+
 // --- Learned preferences ---
 
 func (s *Store) GetUserPreferences() ([]string, error) {
@@ -397,101 +471,6 @@ func (s *Store) GetMemorySummary() (*MemorySummary, error) {
 	return out, nil
 }
 
-// --- Dashboard ---
-
-type Dashboard struct {
-	TotalDocs         int              `json:"totalDocs"`
-	TotalAnalyses     int              `json:"totalAnalyses"`
-	CategoryBreakdown []map[string]any `json:"categoryBreakdown"`
-	AcceptanceRate    *int             `json:"acceptanceRate"`
-	Trend             []map[string]any `json:"trend"`
-	RecentDocs        []map[string]any `json:"recentDocs"`
-}
-
-func (s *Store) GetDashboard() (*Dashboard, error) {
-	d := &Dashboard{
-		CategoryBreakdown: []map[string]any{},
-		Trend:             []map[string]any{},
-		RecentDocs:        []map[string]any{},
-	}
-	d.TotalDocs = s.count("SELECT COUNT(*) FROM documents")
-	d.TotalAnalyses = s.count("SELECT COUNT(*) FROM analysis_history")
-
-	var err error
-	if d.CategoryBreakdown, err = s.queryMaps(
-		`SELECT category, SUM(count) as total FROM analysis_category_counts GROUP BY category ORDER BY total DESC`,
-	); err != nil {
-		return nil, err
-	}
-
-	accepted, dismissed := 0, 0
-	actRows, err := s.db.Query("SELECT action, COUNT(*) as cnt FROM suggestion_actions GROUP BY action")
-	if err != nil {
-		return nil, err
-	}
-	for actRows.Next() {
-		var action string
-		var cnt int
-		if err := actRows.Scan(&action, &cnt); err != nil {
-			actRows.Close()
-			return nil, err
-		}
-		if action == "accepted" {
-			accepted = cnt
-		} else if action == "dismissed" {
-			dismissed = cnt
-		}
-	}
-	actRows.Close()
-	if accepted+dismissed > 0 {
-		rate := int(float64(accepted)/float64(accepted+dismissed)*100 + 0.5)
-		d.AcceptanceRate = &rate
-	}
-
-	trend, err := s.queryMaps(
-		`SELECT timestamp, suggestion_count, readability_score, publish_ready FROM analysis_history ORDER BY timestamp DESC LIMIT 10`)
-	if err != nil {
-		return nil, err
-	}
-	for i, j := 0, len(trend)-1; i < j; i, j = i+1, j-1 {
-		trend[i], trend[j] = trend[j], trend[i]
-	}
-	d.Trend = trend
-
-	if d.RecentDocs, err = s.queryMaps(
-		`SELECT doc_id, title, last_analyzed_at, analysis_count FROM documents
-		 WHERE last_analyzed_at IS NOT NULL ORDER BY last_analyzed_at DESC LIMIT 5`,
-	); err != nil {
-		return nil, err
-	}
-	return d, nil
-}
-
-type DocumentHistory struct {
-	Doc      map[string]any   `json:"doc"`
-	Analyses []map[string]any `json:"analyses"`
-}
-
-func (s *Store) GetDocumentHistory(docID string) (*DocumentHistory, error) {
-	docs, err := s.queryMaps("SELECT * FROM documents WHERE doc_id = ?", docID)
-	if err != nil {
-		return nil, err
-	}
-	analyses, err := s.queryMaps(
-		"SELECT * FROM analysis_history WHERE doc_id = ? ORDER BY timestamp DESC LIMIT 10", docID)
-	if err != nil {
-		return nil, err
-	}
-	out := &DocumentHistory{Analyses: analyses}
-	if out.Analyses == nil {
-		out.Analyses = []map[string]any{}
-	}
-	if len(docs) > 0 {
-		out.Doc = docs[0]
-	}
-	return out, nil
-}
-
 func (s *Store) ClearMemory() error {
 	for _, stmt := range []string{
 		"DELETE FROM chat_history",
@@ -529,39 +508,6 @@ func (s *Store) count(query string, args ...any) int {
 	var n int
 	_ = s.db.QueryRow(query, args...).Scan(&n)
 	return n
-}
-
-func (s *Store) queryMaps(query string, args ...any) ([]map[string]any, error) {
-	rows, err := s.db.Query(query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	cols, err := rows.Columns()
-	if err != nil {
-		return nil, err
-	}
-	out := []map[string]any{}
-	for rows.Next() {
-		vals := make([]any, len(cols))
-		ptrs := make([]any, len(cols))
-		for i := range vals {
-			ptrs[i] = &vals[i]
-		}
-		if err := rows.Scan(ptrs...); err != nil {
-			return nil, err
-		}
-		m := make(map[string]any, len(cols))
-		for i, c := range cols {
-			v := vals[i]
-			if b, ok := v.([]byte); ok {
-				v = string(b)
-			}
-			m[c] = v
-		}
-		out = append(out, m)
-	}
-	return out, rows.Err()
 }
 
 func boolToInt(b bool) int {
