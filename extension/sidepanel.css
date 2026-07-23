@@ -535,6 +535,41 @@ header h1 {
   gap: 12px;
 }
 
+.metrics-grid--pair {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+/* Secondary hero metric (Writing Quality) */
+.metric-hero {
+  margin-bottom: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.metric-hero-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.metric-hero-number {
+  font-size: 32px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1;
+}
+
+.metric-hero-grade {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.score-bar-container--hero {
+  height: 6px;
+  margin-top: 8px;
+}
+
 .metric-cell {
   display: flex;
   flex-direction: column;

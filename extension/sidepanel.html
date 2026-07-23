@@ -109,23 +109,26 @@ go run ./cmd/installhost</code></pre>
           <p id="tone-detected-detail" class="tone-detail"></p>
         </div>
 
-        <!-- Metrics group: compact row of scores -->
+        <!-- Metrics group: Quality hero + supporting scores -->
         <div class="metrics-group">
           <h3 class="group-heading">Scores</h3>
-          <div class="metrics-grid">
-            <!-- Writing Quality -->
-            <div class="metric-cell">
-              <span class="metric-label">Quality</span>
-              <div id="wq-content" style="display:none;">
-                <span id="wq-number" class="metric-number">—</span>
-                <span id="wq-label" class="metric-grade">—</span>
-                <div class="score-bar-container">
-                  <div id="wq-bar" class="score-bar" style="--bar-width: 0%"></div>
-                </div>
+          <!-- Writing Quality — secondary hero -->
+          <div class="metric-hero">
+            <span class="metric-label">Writing Quality</span>
+            <div id="wq-content" style="display:none;">
+              <div class="metric-hero-row">
+                <span id="wq-number" class="metric-hero-number">—</span>
+                <span id="wq-label" class="metric-hero-grade">—</span>
               </div>
-              <span id="wq-empty" class="metric-empty">—</span>
+              <div class="score-bar-container score-bar-container--hero">
+                <div id="wq-bar" class="score-bar" style="--bar-width: 0%"></div>
+              </div>
             </div>
-            <!-- Flesch Reading Ease -->
+            <span id="wq-empty" class="metric-empty">—</span>
+          </div>
+          <!-- Supporting scores -->
+          <div class="metrics-grid metrics-grid--pair">
+            <!-- Readability -->
             <div class="metric-cell">
               <span class="metric-label">Readability</span>
               <div id="flesch-content" style="display:none;">
