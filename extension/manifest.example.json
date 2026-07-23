@@ -8,13 +8,12 @@
     "activeTab",
     "storage",
     "scripting",
-    "identity"
+    "identity",
+    "nativeMessaging"
   ],
   "host_permissions": [
     "https://docs.google.com/*",
-    "https://docs.googleapis.com/*",
-    "http://localhost:3847/*",
-    "http://127.0.0.1:3847/*"
+    "https://docs.googleapis.com/*"
   ],
   "oauth2": {
     "client_id": "YOUR_GOOGLE_OAUTH_CLIENT_ID.apps.googleusercontent.com",

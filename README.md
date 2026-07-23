@@ -8,7 +8,7 @@ AI-powered writing assistant for Google Docs — grammar, tone, style, fact-chec
 - **Target tone** — set a per-document target tone; analysis flags deviations
 - **Writing Quality score** — hybrid score (0–100) based on suggestions, readability, vocabulary diversity, and sentence variety
 - **Flesch Reading Ease** — instant readability calculation
-- **AI Detection** — estimates how much of the text appears AI-generated
+- **AI Detection** — estimates how much of the text appears AI-generated _(stubbed in the Go backend; returns a placeholder pending reimplementation)_
 - **Publish readiness** — tells you when your doc is ready to ship
 - **Fact-check research** — extracts verifiable claims, then lets you verify each one via web search
 - **SEO coverage** — suggests semantically relevant keywords and shows how well they're placed (title, headings, body) with actionable, non-stuffing recommendations
@@ -18,7 +18,7 @@ AI-powered writing assistant for Google Docs — grammar, tone, style, fact-chec
 
 ## Prerequisites
 
-- [Node.js](https://nodejs.org/) 20+
+- [Go](https://go.dev/dl/) 1.25+
 - [GitHub Copilot CLI](https://docs.github.com/en/copilot) installed and authenticated (`gh auth login`)
 - A Google Cloud project with the **Google Docs API** enabled and an OAuth 2.0 client ID (Chrome app type)
 
@@ -32,13 +32,46 @@ cp extension/manifest.example.json extension/manifest.json
 
 Edit `extension/manifest.json` and replace `YOUR_GOOGLE_OAUTH_CLIENT_ID` with your Google OAuth client ID.
 
-### 2. Start the server
+### 2. Start the backend (native messaging host)
+
+The backend is a single, statically-compiled **Go** binary that runs as a
+**Chrome Native Messaging host** — Chrome launches it on demand over
+stdin/stdout, so there is **no server to start manually and no open network
+port**. You only register it once:
 
 ```bash
-cd server
-npm install
-npm run dev
+make install
+# equivalently: cd server-go && go run ./cmd/installhost
 ```
+
+This compiles the host binary and registers a native messaging manifest for the
+current user (Chrome/Chromium/Edge). It pins DraftPilot's extension ID, so only
+this extension can connect. Re-run it after pulling changes that affect the host.
+
+The installer also scaffolds `~/.draftpilot/config.json`, auto-detecting model
+IDs your Copilot account can actually use (it prefers `gpt-4.1` / `gpt-4.1-mini`
+and falls back to whatever is available). Edit that file to change models:
+
+```json
+{
+  "models": {
+    "analyze": "gpt-4.1",
+    "chat": "gpt-4.1",
+    "extract": "gpt-4.1-mini",
+    "verify": "gpt-4.1",
+    "seo": "gpt-4.1"
+  }
+}
+```
+
+> **Why a config file and not env vars?** Chrome launches the host with a minimal
+> environment (GUI apps on macOS don't inherit your shell), so `DRAFTPILOT_MODEL_*`
+> env vars won't reach it. The config file is the reliable mechanism; env vars
+> still work for local dev/testing and take precedence when set.
+
+> The SQLite database lives at `~/.draftpilot/draftpilot.db` by default; override
+> the location with `DRAFTPILOT_DB`. Override the config file path with
+> `DRAFTPILOT_CONFIG`.
 
 ### 3. Load the Chrome extension
 
@@ -58,9 +91,18 @@ npm run dev
 ## Development
 
 ```bash
-# Server (hot reload)
-cd server && npm run dev
+# Backend (native messaging host) — rebuild + reinstall after changes
+make install
+
+# Other convenience targets (run `make help` for the full list)
+make build   # compile the host binary to server-go/bin/
+make test    # run the Go test suite
+make fmt     # gofmt all sources
+make vet     # go vet
 
 # Extension — plain JS, no build step
-# Edit files in extension/ and reload in Chrome
+# Edit files in extension/ and reload in Chrome (re-register the host if it changed)
 ```
+
+After changing the host, reload the extension in `chrome://extensions` so Chrome
+relaunches the host with the new code.

@@ -47,7 +47,33 @@
       <!-- Connection status -->
       <div id="status-bar">
         <span id="status-dot"></span>
-        <span id="status-text">Checking server...</span>
+        <span id="status-text">Connecting to backend…</span>
+      </div>
+
+      <!-- Setup instructions (shown only when the backend is unavailable) -->
+      <div id="setup-help" hidden>
+        <p class="setup-title">DraftPilot backend not detected</p>
+        <p>The extension talks to a local native-messaging host. To set it up:</p>
+        <ol>
+          <li>
+            <strong>Register the backend host</strong> (once, and after updates):
+            <pre><code>cd server-go
+go run ./cmd/installhost</code></pre>
+            Requires <a href="https://go.dev/dl/" target="_blank" rel="noopener">Go 1.24+</a> and the
+            <a href="https://docs.github.com/en/copilot" target="_blank" rel="noopener">GitHub Copilot CLI</a>
+            (authenticated via <code>gh auth login</code>).
+          </li>
+          <li>
+            <strong>Load the extension</strong> in Chrome:
+            open <code>chrome://extensions</code>, enable <em>Developer mode</em>,
+            click <em>Load unpacked</em>, and select the <code>extension/</code> folder.
+          </li>
+          <li>
+            <strong>Reload</strong> the extension (↻ on its card) so Chrome relaunches the host,
+            then reopen this side panel.
+          </li>
+        </ol>
+        <button id="btn-retry-backend" class="link-button">Retry connection</button>
       </div>
 
     <!-- Tabs -->
@@ -198,11 +224,16 @@
 
     <!-- Chat Tab -->
     <div id="tab-chat" class="tab-content">
-      <div id="chat-messages">
-        <div class="chat-message assistant">
-          <p>Hi! I'm DraftPilot, your writing assistant. Ask me to help edit, rephrase, or improve your document. I can also answer questions about writing style and grammar.</p>
-        </div>
+      <div id="chat-header">
+        <button id="btn-new-chat" title="Clear this conversation and start a new one">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+            <path d="M3 3v5h5"/>
+          </svg>
+          New chat
+        </button>
       </div>
+      <div id="chat-messages"></div>
       <div id="chat-input-container">
         <textarea id="chat-input" placeholder="Ask me anything about your document..." rows="2"></textarea>
         <button id="btn-send" title="Send message">

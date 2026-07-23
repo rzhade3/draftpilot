@@ -1,0 +1,8 @@
+# Compiled host binary (produced by `go run ./cmd/installhost` or `go build`)
+/bin/
+
+# Local SQLite database and its WAL/SHM sidecar files
+*.db
+*.db-wal
+*.db-shm
+draftpilot.db*
