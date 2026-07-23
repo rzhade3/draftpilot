@@ -90,17 +90,50 @@ async function getDocumentText() {
   return response?.text || "";
 }
 
-// Target tone — inline editable pill
+// Target tone — inline editable pill with match/mismatch indicator
 let currentTargetTone = null;
+let currentDetectedTone = null;
 const tonePill = document.getElementById("tone-pill");
 const toneInput = document.getElementById("tone-input");
+const toneStatus = document.getElementById("tone-status");
+const toneDetail = document.getElementById("tone-detected-detail");
+
+function updateToneDisplay() {
+  // Update pill
+  tonePill.textContent = currentTargetTone || "Set target tone";
+  tonePill.classList.toggle("tone-pill-active", !!currentTargetTone);
+
+  // Update status indicator
+  if (!currentDetectedTone) {
+    toneStatus.textContent = "";
+    toneStatus.className = "tone-status";
+    toneDetail.textContent = "";
+  } else if (!currentTargetTone) {
+    toneStatus.textContent = currentDetectedTone;
+    toneStatus.className = "tone-status tone-status--neutral";
+    toneDetail.textContent = "";
+  } else {
+    // Compare detected vs target (case-insensitive substring match)
+    const detected = currentDetectedTone.toLowerCase();
+    const target = currentTargetTone.toLowerCase();
+    const isMatch = detected.includes(target) || target.includes(detected);
+    if (isMatch) {
+      toneStatus.textContent = "Matches";
+      toneStatus.className = "tone-status tone-status--match";
+      toneDetail.textContent = "";
+    } else {
+      toneStatus.textContent = "Mismatch";
+      toneStatus.className = "tone-status tone-status--mismatch";
+      toneDetail.textContent = `Detected "${currentDetectedTone}" — consider adjusting your writing or updating your target.`;
+    }
+  }
+}
 
 async function loadTargetTone(docId) {
   try {
     const result = await sendMessage({ type: "GET_TARGET_TONE", docId });
     currentTargetTone = result.tone || null;
-    tonePill.textContent = currentTargetTone || "None set";
-    tonePill.classList.toggle("tone-pill-active", !!currentTargetTone);
+    updateToneDisplay();
   } catch {
     // Ignore — tone is optional
   }
@@ -108,8 +141,7 @@ async function loadTargetTone(docId) {
 
 async function saveTargetTone(tone) {
   currentTargetTone = tone || null;
-  tonePill.textContent = currentTargetTone || "None set";
-  tonePill.classList.toggle("tone-pill-active", !!currentTargetTone);
+  updateToneDisplay();
   if (!currentDocId) return;
   try {
     await sendMessage({ type: "SET_TARGET_TONE", docId: currentDocId, tone: currentTargetTone });
@@ -118,8 +150,8 @@ async function saveTargetTone(tone) {
   }
 }
 
-// Double-click to edit
-tonePill.addEventListener("dblclick", () => {
+// Click to edit target tone
+tonePill.addEventListener("click", () => {
   tonePill.style.display = "none";
   toneInput.style.display = "inline-block";
   toneInput.value = currentTargetTone || "";
@@ -247,8 +279,9 @@ function displayResults(result) {
   publishBadge.className = `publish-badge ${result.publishReady ? "ready" : "not-ready"}`;
   publishSummary.textContent = result.publishReadySummary || "";
 
-  // Tone detected
-  document.getElementById("tone-detected").textContent = result.overallTone ? `Detected: ${result.overallTone}` : "—";
+  // Tone detected — update unified indicator
+  currentDetectedTone = result.overallTone || null;
+  updateToneDisplay();
 
   // Writing Quality (computed from suggestions + Flesch)
   document.getElementById("wq-empty").style.display = "none";

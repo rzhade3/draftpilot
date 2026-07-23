@@ -98,17 +98,14 @@ go run ./cmd/installhost</code></pre>
           <div id="issue-breakdown" class="issue-breakdown"></div>
         </div>
 
-        <!-- Tone (contextual, always accessible) -->
-        <div class="overview-section overview-section--tone">
-          <div class="section-row">
-            <span class="section-label">Tone</span>
-            <span id="tone-detected" class="section-value">Not analyzed</span>
-          </div>
-          <div class="tone-target-row">
-            <span class="tone-target-label">Target:</span>
-            <span id="tone-pill" class="tone-pill tone-pill-editable" title="Double-click to set target tone">None set</span>
+        <!-- Tone (unified detected + target) -->
+        <div class="overview-section overview-section--tone" id="tone-section">
+          <div class="tone-unified">
+            <span id="tone-pill" class="tone-pill tone-pill-editable" title="Click to set target tone">Set target tone</span>
             <input type="text" id="tone-input" class="tone-inline-input" style="display:none;" placeholder="e.g. professional and formal">
+            <span id="tone-status" class="tone-status"></span>
           </div>
+          <p id="tone-detected-detail" class="tone-detail"></p>
         </div>
 
         <!-- Metrics group: compact row of scores -->
