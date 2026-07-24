@@ -21,6 +21,7 @@ const chatMessages = document.getElementById("chat-messages");
 const chatInput = document.getElementById("chat-input");
 const btnSend = document.getElementById("btn-send");
 const btnNewChat = document.getElementById("btn-new-chat");
+const chatHeader = document.getElementById("chat-header");
 
 // Tab switching
 document.querySelectorAll(".tab").forEach((tab) => {
@@ -437,8 +438,7 @@ function startNewConversation() {
   renderChatWelcome();
   chatInput.value = "";
   chatInput.focus();
-  btnNewChat.hidden = true;
-  chatMessages.classList.remove("has-new-btn");
+  chatHeader.hidden = true;
   if (currentDocId && previousId) {
     sendMessage({ type: "CLEAR_CONVERSATION", docId: currentDocId, conversationId: previousId }).catch(() => {});
   }
@@ -464,8 +464,7 @@ async function sendChatMessage() {
 
   // Add user message
   appendChatMessage("user", message);
-  btnNewChat.hidden = false;
-  chatMessages.classList.add("has-new-btn");
+  chatHeader.hidden = false;
 
   // Add typing indicator
   const typingEl = document.createElement("div");
