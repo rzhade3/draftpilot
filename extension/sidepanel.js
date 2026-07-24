@@ -614,7 +614,7 @@ function displayFlesch(text) {
     f.score >= 60 ? "var(--success)" : f.score >= 40 ? "var(--warning)" : "var(--error)";
   document.getElementById("flesch-detail").style.display = "block";
   document.getElementById("flesch-detail").textContent =
-    `${f.detail} · ${f.words} words · ${f.sentences} sentences · ${f.syllables} syllables`;
+    `${f.words.toLocaleString()} words · ${f.sentences} sentences`;
 }
 
 // Writing Quality — hybrid score from suggestions + text metrics
