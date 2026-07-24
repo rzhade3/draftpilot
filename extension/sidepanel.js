@@ -520,7 +520,7 @@ function appendChatMessage(role, content) {
           <div class="chat-edit-block">
             <div><span class="diff-remove">${escapeHtml(original)}</span></div>
             <div>→ <span class="diff-add">${escapeHtml(replacement)}</span></div>
-            <button class="chat-edit-accept" data-original="${escapeAttr(original)}" data-replacement="${escapeAttr(replacement)}">Accept Edit</button>
+            <button class="btn-accept chat-edit-accept" data-original="${escapeAttr(original)}" data-replacement="${escapeAttr(replacement)}">Accept Edit</button>
           </div>
         `;
       } else {
