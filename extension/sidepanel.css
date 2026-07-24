@@ -281,6 +281,7 @@ header h1 {
 .tab-content.active {
   display: flex;
   flex-direction: column;
+  position: relative;
 }
 
 /* Empty state */
@@ -810,7 +811,6 @@ header h1 {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  position: relative;
 }
 #chat-messages::before {
   content: '';
