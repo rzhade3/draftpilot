@@ -795,6 +795,7 @@ header h1 {
   padding: 12px;
   display: flex;
   flex-direction: column;
+  justify-content: flex-end;
   gap: 8px;
 }
 
