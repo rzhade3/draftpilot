@@ -149,16 +149,17 @@ go run ./cmd/installhost</code></pre>
               <span id="ai-detect-empty" class="metric-empty">—</span>
             </div>
           </div>
-          <!-- Expandable details -->
-          <details id="wq-details" class="metric-details">
-            <summary>Score breakdown</summary>
-            <div id="wq-breakdown" class="wq-breakdown"></div>
-          </details>
-          <details class="metric-details" id="ai-details-expand">
-            <summary>AI detection details</summary>
-            <div id="ai-reasons" class="ai-reasons"></div>
-          </details>
         </div>
+
+        <!-- Score detail expandables (outside metrics-group to avoid reflow) -->
+        <details id="wq-details" class="metric-details-section">
+          <summary>Score breakdown</summary>
+          <div id="wq-breakdown" class="wq-breakdown"></div>
+        </details>
+        <details class="metric-details-section" id="ai-details-expand">
+          <summary>AI detection details</summary>
+          <div id="ai-reasons" class="ai-reasons"></div>
+        </details>
 
         <!-- Deep-dive tools (collapsible) -->
         <details class="deep-dive" id="fact-check-card">

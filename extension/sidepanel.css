@@ -647,6 +647,21 @@ header h1 {
 
 .metric-details summary:hover { color: var(--text); }
 
+/* Score detail expandables (outside metrics-group) */
+.metric-details-section {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.metric-details-section summary {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.metric-details-section summary:hover { color: var(--text); }
+
 .metric-footnote {
   font-size: var(--text-xs);
   color: var(--text-secondary);
