@@ -812,8 +812,11 @@ header h1 {
   padding: 12px;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
   gap: 8px;
+}
+#chat-messages::before {
+  content: '';
+  margin-top: auto;
 }
 
 .chat-message {
