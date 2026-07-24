@@ -44,16 +44,10 @@
         </button>
       </header>
 
-      <!-- Connection status -->
-      <div id="status-bar">
-        <span id="status-dot"></span>
-        <span id="status-text">Connecting to backend…</span>
-      </div>
-
-      <!-- Setup instructions (shown only when the backend is unavailable) -->
+      <!-- Connection status (shown only on failure) -->
       <div id="setup-help" hidden>
-        <p class="setup-title">DraftPilot backend not detected</p>
-        <p>The extension talks to a local native-messaging host. To set it up:</p>
+        <p class="setup-title">DraftPilot can't connect</p>
+        <p>The extension needs a local helper to run. To set it up:</p>
         <ol>
           <li>
             <strong>Register the backend host</strong> (once, and after updates):
@@ -77,98 +71,101 @@ go run ./cmd/installhost</code></pre>
       </div>
 
     <!-- Tabs -->
-    <nav id="tabs">
-      <button class="tab active" data-tab="overview">Overview</button>
-      <button class="tab" data-tab="suggestions">
-        Suggestions <span id="suggestion-count" class="badge">0</span>
+    <nav id="tabs" role="tablist" aria-label="Main navigation">
+      <button id="tab-btn-overview" class="tab active" data-tab="overview" role="tab" aria-selected="true" aria-controls="tab-overview">Overview</button>
+      <button id="tab-btn-suggestions" class="tab" data-tab="suggestions" role="tab" aria-selected="false" aria-controls="tab-suggestions">
+        Suggestions <span id="suggestion-count" class="badge" aria-label="suggestion count">0</span>
       </button>
-      <button class="tab" data-tab="chat">Chat</button>
-      <button class="tab" data-tab="settings">Settings</button>
+      <button id="tab-btn-chat" class="tab" data-tab="chat" role="tab" aria-selected="false" aria-controls="tab-chat">Chat</button>
+      <button id="tab-btn-settings" class="tab" data-tab="settings" role="tab" aria-selected="false" aria-controls="tab-settings">Settings</button>
     </nav>
 
     <!-- Overview Tab -->
-    <div id="tab-overview" class="tab-content active">
+    <div id="tab-overview" class="tab-content active" role="tabpanel" aria-labelledby="tab-btn-overview">
       <div id="overview-content">
-        <!-- Publish readiness -->
-        <div id="publish-readiness" class="overview-card">
-          <div class="card-header">
-            <h3>Publish Readiness</h3>
-            <span id="publish-badge" class="publish-badge not-ready">Not Analyzed</span>
+        <!-- Hero: Publish Readiness -->
+        <div id="publish-readiness" class="overview-hero">
+          <div class="hero-header">
+            <span id="publish-badge" class="publish-badge not-ready">Waiting for analysis</span>
           </div>
-          <p id="publish-summary" class="score-label">Analyze your document to check</p>
+          <p id="publish-summary" class="hero-summary">Analyze your document to check publish readiness</p>
+          <div id="issue-breakdown" class="issue-breakdown"></div>
         </div>
 
-        <!-- Tone -->
-        <div class="overview-card">
-          <h3>Tone</h3>
-          <p id="tone-detected" class="score-label">Analyze to detect tone</p>
-          <div class="tone-target-row">
-            <span class="tone-target-label">Target:</span>
-            <span id="tone-pill" class="tone-pill tone-pill-editable" title="Double-click to set target tone">None set</span>
+        <!-- Tone (unified detected + target) -->
+        <div class="overview-section overview-section--tone" id="tone-section">
+          <h3 class="group-heading">Tone</h3>
+          <div class="tone-unified">
+            <span id="tone-pill" class="tone-pill tone-pill-editable" title="Click to set target tone">Set target tone</span>
             <input type="text" id="tone-input" class="tone-inline-input" style="display:none;" placeholder="e.g. professional and formal">
+            <span id="tone-status" class="tone-status"></span>
+          </div>
+          <p id="tone-detected-detail" class="tone-detail"></p>
+        </div>
+
+        <!-- Metrics group: Quality hero + supporting scores -->
+        <div class="metrics-group">
+          <h3 class="group-heading">Scores</h3>
+          <!-- Writing Quality — secondary hero -->
+          <div class="metric-hero">
+            <span class="metric-label">Writing Quality</span>
+            <div id="wq-content" style="display:none;">
+              <div class="metric-hero-row">
+                <span id="wq-number" class="metric-hero-number">—</span>
+                <span id="wq-label" class="metric-hero-grade">—</span>
+              </div>
+              <div class="score-bar-container score-bar-container--hero">
+                <div id="wq-bar" class="score-bar" style="--bar-width: 0%"></div>
+              </div>
+            </div>
+            <span id="wq-empty" class="metric-empty">—</span>
+          </div>
+          <!-- Supporting scores -->
+          <div class="metrics-grid metrics-grid--pair">
+            <!-- Readability -->
+            <div class="metric-cell">
+              <span class="metric-label">Readability</span>
+              <div id="flesch-content" style="display:none;">
+                <span id="flesch-number" class="metric-number">—</span>
+                <span id="flesch-grade" class="metric-grade">—</span>
+                <div class="score-bar-container">
+                  <div id="flesch-bar" class="score-bar" style="--bar-width: 0%"></div>
+                </div>
+                <p id="flesch-detail" class="metric-footnote" style="display:none;">—</p>
+              </div>
+              <span id="flesch-empty" class="metric-empty">—</span>
+            </div>
+            <!-- AI Detection -->
+            <div class="metric-cell">
+              <span class="metric-label">AI Likelihood</span>
+              <div id="ai-detect-loading" style="display:none;" class="metric-empty">...</div>
+              <div id="ai-detect-content" style="display:none;">
+                <span id="ai-score-number" class="metric-number">—</span>
+                <span id="ai-score-label" class="metric-grade">—</span>
+                <div class="score-bar-container">
+                  <div id="ai-score-bar" class="score-bar" style="--bar-width: 0%"></div>
+                </div>
+              </div>
+              <span id="ai-detect-empty" class="metric-empty">—</span>
+            </div>
           </div>
         </div>
 
-        <!-- Writing Quality -->
-        <div class="overview-card">
-          <h3>Writing Quality</h3>
-          <div id="wq-content" style="display:none;">
-            <div class="flesch-score-row">
-              <span id="wq-number" class="flesch-number">—</span>
-              <span id="wq-label" class="flesch-grade">—</span>
-            </div>
-            <div class="score-bar-container">
-              <div id="wq-bar" class="score-bar" style="width: 0%"></div>
-            </div>
-            <details id="wq-details" class="ai-details" style="display:none;">
-              <summary>Score breakdown</summary>
-              <div id="wq-breakdown" class="wq-breakdown"></div>
-            </details>
-          </div>
-          <p id="wq-empty" class="score-label">Analyze to calculate</p>
-        </div>
-
-        <!-- Flesch Reading Ease -->
-        <div class="overview-card">
-          <h3>Flesch Reading Ease</h3>
-          <div id="flesch-content" style="display:none;">
-            <div class="flesch-score-row">
-              <span id="flesch-number" class="flesch-number">—</span>
-              <span id="flesch-grade" class="flesch-grade">—</span>
-            </div>
-            <div class="score-bar-container">
-              <div id="flesch-bar" class="score-bar" style="width: 0%"></div>
-            </div>
-            <p id="flesch-detail" class="score-label">—</p>
-          </div>
-          <p id="flesch-empty" class="score-label">Analyze to calculate</p>
-        </div>
-
-        <!-- AI Detection -->
-        <div class="overview-card">
-          <h3>AI Detection</h3>
-          <div id="ai-detect-loading" style="display:none;" class="score-label">Analyzing...</div>
-          <div id="ai-detect-content" style="display:none;">
-            <div class="ai-score-row">
-              <span id="ai-score-number" class="flesch-number">—</span>
-              <span id="ai-score-label" class="flesch-grade">—</span>
-            </div>
-            <div class="score-bar-container">
-              <div id="ai-score-bar" class="score-bar" style="width: 0%"></div>
-            </div>
-            <details class="ai-details">
-              <summary>Details</summary>
-              <div id="ai-reasons" class="ai-reasons"></div>
-            </details>
-          </div>
-          <div id="ai-detect-empty" class="score-label">Analyze to check</div>
-        </div>
+        <!-- Score detail expandables (outside metrics-group to avoid reflow) -->
+        <details id="wq-details" class="metric-details-section">
+          <summary>Score breakdown</summary>
+          <div id="wq-breakdown" class="wq-breakdown"></div>
+        </details>
+        <details class="metric-details-section" id="ai-details-expand">
+          <summary>AI detection details</summary>
+          <div id="ai-reasons" class="ai-reasons"></div>
+        </details>
 
         <!-- Fact Check -->
         <div class="overview-card" id="fact-check-card">
           <div class="card-header-row">
             <h3>Fact Check</h3>
-            <button id="btn-fact-extract" class="btn-sm" title="Extract factual claims">🔍 Extract Claims</button>
+            <button id="btn-fact-extract" class="btn-sm" title="Extract factual claims from document">Extract claims</button>
           </div>
           <div id="fact-check-loading" style="display:none;" class="score-label">Extracting factual claims...</div>
           <div id="fact-check-content" style="display:none;">
@@ -182,35 +179,29 @@ go run ./cmd/installhost</code></pre>
         <div class="overview-card" id="seo-card">
           <div class="card-header-row">
             <h3>SEO Coverage</h3>
-            <button id="btn-seo-analyze" class="btn-sm" title="Analyze SEO keyword coverage">📈 Analyze SEO</button>
+            <button id="btn-seo-analyze" class="btn-sm" title="Analyze SEO keyword coverage">Check keywords</button>
           </div>
           <div id="seo-loading" style="display:none;" class="score-label">Analyzing keyword coverage...</div>
           <div id="seo-content" style="display:none;">
             <div class="flesch-score-row">
-              <span id="seo-score-number" class="flesch-number">—</span>
-              <span id="seo-topic" class="flesch-grade">—</span>
+              <span id="seo-score-number" class="metric-number">—</span>
+              <span id="seo-topic" class="metric-grade">—</span>
             </div>
             <div class="score-bar-container">
-              <div id="seo-score-bar" class="score-bar" style="width: 0%"></div>
+              <div id="seo-score-bar" class="score-bar" style="--bar-width: 0%"></div>
             </div>
             <p id="seo-summary" class="score-label"></p>
             <div id="seo-keywords" class="seo-keywords"></div>
           </div>
-          <div id="seo-empty" class="score-label">Analyze to see keyword coverage and placement hints.</div>
-        </div>
-
-        <!-- Stats -->
-        <div class="overview-card">
-          <h3>Issue Breakdown</h3>
-          <div id="issue-breakdown" class="issue-breakdown"></div>
+          <div id="seo-empty" class="score-label">Check keywords to see how well your document covers its topic.</div>
         </div>
       </div>
     </div>
 
     <!-- Suggestions Tab -->
-    <div id="tab-suggestions" class="tab-content">
+    <div id="tab-suggestions" class="tab-content" role="tabpanel" aria-labelledby="tab-btn-suggestions">
       <div id="suggestions-empty" class="empty-state">
-        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.5">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
           <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
           <polyline points="14 2 14 8 20 8"/>
           <line x1="16" y1="13" x2="8" y2="13"/>
@@ -223,19 +214,11 @@ go run ./cmd/installhost</code></pre>
     </div>
 
     <!-- Chat Tab -->
-    <div id="tab-chat" class="tab-content">
-      <div id="chat-header">
-        <button id="btn-new-chat" title="Clear this conversation and start a new one">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
-            <path d="M3 3v5h5"/>
-          </svg>
-          New chat
-        </button>
-      </div>
+    <div id="tab-chat" class="tab-content" role="tabpanel" aria-labelledby="tab-btn-chat">
+      <button id="btn-new-chat" title="Start a new conversation" aria-label="New chat" style="visibility: hidden;">+</button>
       <div id="chat-messages"></div>
       <div id="chat-input-container">
-        <textarea id="chat-input" placeholder="Ask me anything about your document..." rows="2"></textarea>
+        <textarea id="chat-input" placeholder="Ask about your document…" rows="2" aria-label="Chat message"></textarea>
         <button id="btn-send" title="Send message">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
@@ -245,11 +228,11 @@ go run ./cmd/installhost</code></pre>
     </div>
 
     <!-- Settings Tab -->
-    <div id="tab-settings" class="tab-content">
+    <div id="tab-settings" class="tab-content" role="tabpanel" aria-labelledby="tab-btn-settings">
       <!-- Memory section -->
       <div class="overview-card">
         <h3>Memory</h3>
-        <p class="settings-desc">DraftPilot remembers your documents, past analyses, and writing preferences.</p>
+        <p class="settings-desc">DraftPilot remembers your documents, past analyses, and writing style over time.</p>
         <div id="memory-list" class="memory-list">
           <p class="score-label">Loading...</p>
         </div>

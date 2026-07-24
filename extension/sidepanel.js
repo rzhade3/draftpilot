@@ -10,8 +10,6 @@ let isChatting = false;
 
 // DOM elements
 const btnAnalyze = document.getElementById("btn-analyze");
-const statusDot = document.getElementById("status-dot");
-const statusText = document.getElementById("status-text");
 const setupHelp = document.getElementById("setup-help");
 const suggestionCount = document.getElementById("suggestion-count");
 const suggestionsList = document.getElementById("suggestions-list");
@@ -27,20 +25,22 @@ const btnNewChat = document.getElementById("btn-new-chat");
 // Tab switching
 document.querySelectorAll(".tab").forEach((tab) => {
   tab.addEventListener("click", () => {
-    document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+    document.querySelectorAll(".tab").forEach((t) => {
+      t.classList.remove("active");
+      t.setAttribute("aria-selected", "false");
+    });
     document.querySelectorAll(".tab-content").forEach((c) => c.classList.remove("active"));
     tab.classList.add("active");
+    tab.setAttribute("aria-selected", "true");
     document.getElementById(`tab-${tab.dataset.tab}`).classList.add("active");
   });
 });
 
-// Health check
+// Health check — silently verify native host on launch
 async function checkServer() {
   try {
     const response = await sendMessage({ type: "HEALTH_CHECK" });
     if (response?.status === "ok") {
-      statusDot.className = "connected";
-      statusText.textContent = "Backend ready";
       if (setupHelp) setupHelp.hidden = true;
       btnAnalyze.disabled = false;
       return true;
@@ -48,8 +48,6 @@ async function checkServer() {
   } catch {
     // falls through
   }
-  statusDot.className = "error";
-  statusText.textContent = "Backend unavailable — see setup steps below";
   if (setupHelp) setupHelp.hidden = false;
   btnAnalyze.disabled = true;
   return false;
@@ -90,17 +88,41 @@ async function getDocumentText() {
   return response?.text || "";
 }
 
-// Target tone — inline editable pill
+// Target tone — inline editable pill with match/mismatch indicator
 let currentTargetTone = null;
+let currentToneAlignment = null; // { matches, detected, explanation } from server
 const tonePill = document.getElementById("tone-pill");
 const toneInput = document.getElementById("tone-input");
+const toneStatus = document.getElementById("tone-status");
+const toneDetail = document.getElementById("tone-detected-detail");
+
+function updateToneDisplay() {
+  // Update pill
+  tonePill.textContent = currentTargetTone || "Set target tone";
+  tonePill.classList.toggle("tone-pill-active", !!currentTargetTone);
+
+  // Update status indicator using server-provided alignment
+  if (!currentToneAlignment) {
+    // No analysis run yet, or no target set during analysis
+    toneStatus.textContent = "";
+    toneStatus.className = "tone-status";
+    toneDetail.textContent = "";
+  } else if (currentToneAlignment.matches) {
+    toneStatus.textContent = currentToneAlignment.detected;
+    toneStatus.className = "tone-status tone-status--match";
+    toneDetail.textContent = currentToneAlignment.explanation || "";
+  } else {
+    toneStatus.textContent = currentToneAlignment.detected;
+    toneStatus.className = "tone-status tone-status--mismatch";
+    toneDetail.textContent = currentToneAlignment.explanation || "";
+  }
+}
 
 async function loadTargetTone(docId) {
   try {
     const result = await sendMessage({ type: "GET_TARGET_TONE", docId });
     currentTargetTone = result.tone || null;
-    tonePill.textContent = currentTargetTone || "None set";
-    tonePill.classList.toggle("tone-pill-active", !!currentTargetTone);
+    updateToneDisplay();
   } catch {
     // Ignore — tone is optional
   }
@@ -108,8 +130,9 @@ async function loadTargetTone(docId) {
 
 async function saveTargetTone(tone) {
   currentTargetTone = tone || null;
-  tonePill.textContent = currentTargetTone || "None set";
-  tonePill.classList.toggle("tone-pill-active", !!currentTargetTone);
+  // Clear stale alignment — re-analysis will provide a fresh one
+  currentToneAlignment = null;
+  updateToneDisplay();
   if (!currentDocId) return;
   try {
     await sendMessage({ type: "SET_TARGET_TONE", docId: currentDocId, tone: currentTargetTone });
@@ -118,8 +141,8 @@ async function saveTargetTone(tone) {
   }
 }
 
-// Double-click to edit
-tonePill.addEventListener("dblclick", () => {
+// Click to edit target tone
+tonePill.addEventListener("click", () => {
   tonePill.style.display = "none";
   toneInput.style.display = "inline-block";
   toneInput.value = currentTargetTone || "";
@@ -226,11 +249,11 @@ function displayResults(result) {
   suggestionCount.textContent = currentSuggestions.length;
   if (currentSuggestions.length === 0) {
     suggestionsEmpty.innerHTML = `
-      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="1.5">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--success)" stroke-width="1.5">
         <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
         <polyline points="22 4 12 14.01 9 11.01"/>
       </svg>
-      <p>Your document looks great! No suggestions.</p>
+      <p>No issues found — your document is in good shape.</p>
     `;
     suggestionsEmpty.style.display = "flex";
     suggestionsList.style.display = "none";
@@ -247,8 +270,16 @@ function displayResults(result) {
   publishBadge.className = `publish-badge ${result.publishReady ? "ready" : "not-ready"}`;
   publishSummary.textContent = result.publishReadySummary || "";
 
-  // Tone detected
-  document.getElementById("tone-detected").textContent = result.overallTone ? `Detected: ${result.overallTone}` : "—";
+  // Tone — use server-provided alignment when available, fall back to detected-only
+  if (result.toneAlignment) {
+    currentToneAlignment = result.toneAlignment;
+  } else if (result.overallTone) {
+    // No target was set, show detected tone neutrally
+    currentToneAlignment = { matches: true, detected: result.overallTone, explanation: "" };
+  } else {
+    currentToneAlignment = null;
+  }
+  updateToneDisplay();
 
   // Writing Quality (computed from suggestions + Flesch)
   document.getElementById("wq-empty").style.display = "none";
@@ -289,7 +320,7 @@ function renderSuggestion(suggestion, index) {
       </div>
       <p class="suggestion-explanation">${escapeHtml(suggestion.explanation)}</p>
       <div class="suggestion-actions">
-        <button class="btn-accept" data-id="${id}">Accept</button>
+        <button class="btn-accept" data-id="${id}">Apply</button>
         <button class="btn-dismiss" data-id="${id}">Dismiss</button>
       </div>
     </div>
@@ -341,21 +372,21 @@ function attachSuggestionListeners() {
         const card = btn.closest(".suggestion-card");
         card.style.opacity = "0";
         card.style.transform = "translateX(20px)";
-        card.style.transition = "all 0.3s";
+        card.style.transition = "opacity 0.3s, transform 0.3s";
         setTimeout(() => {
           card.remove();
           currentSuggestions = currentSuggestions.filter((s) => s.id !== id);
           suggestionCount.textContent = currentSuggestions.length;
           if (currentSuggestions.length === 0) {
-            suggestionsEmpty.innerHTML = `<p>All suggestions applied! ✨</p>`;
+            suggestionsEmpty.innerHTML = `<p>All suggestions applied.</p>`;
             suggestionsEmpty.style.display = "flex";
           }
         }, 300);
       } catch (err) {
         console.error("[DraftPilot] Apply suggestion failed:", err, { suggestion });
-        btn.textContent = "Failed";
+        btn.textContent = "Couldn't apply";
         btn.title = err?.message || "Unknown error";
-        setTimeout(() => { btn.textContent = "Accept"; btn.disabled = false; }, 2000);
+        setTimeout(() => { btn.textContent = "Apply"; btn.disabled = false; }, 2000);
       }
     });
   });
@@ -378,7 +409,7 @@ function attachSuggestionListeners() {
       const card = btn.closest(".suggestion-card");
       card.style.opacity = "0";
       card.style.transform = "translateX(-20px)";
-      card.style.transition = "all 0.3s";
+      card.style.transition = "opacity 0.3s, transform 0.3s";
       setTimeout(() => {
         card.remove();
         currentSuggestions = currentSuggestions.filter((s) => s.id !== id);
@@ -406,6 +437,7 @@ function startNewConversation() {
   renderChatWelcome();
   chatInput.value = "";
   chatInput.focus();
+  btnNewChat.style.visibility = "hidden";
   if (currentDocId && previousId) {
     sendMessage({ type: "CLEAR_CONVERSATION", docId: currentDocId, conversationId: previousId }).catch(() => {});
   }
@@ -431,6 +463,7 @@ async function sendChatMessage() {
 
   // Add user message
   appendChatMessage("user", message);
+  btnNewChat.style.visibility = "visible";
 
   // Add typing indicator
   const typingEl = document.createElement("div");
@@ -487,7 +520,7 @@ function appendChatMessage(role, content) {
           <div class="chat-edit-block">
             <div><span class="diff-remove">${escapeHtml(original)}</span></div>
             <div>→ <span class="diff-add">${escapeHtml(replacement)}</span></div>
-            <button class="chat-edit-accept" data-original="${escapeAttr(original)}" data-replacement="${escapeAttr(replacement)}">Accept Edit</button>
+            <button class="btn-accept chat-edit-accept" data-original="${escapeAttr(original)}" data-replacement="${escapeAttr(replacement)}">Accept Edit</button>
           </div>
         `;
       } else {
@@ -576,11 +609,12 @@ function displayFlesch(text) {
   document.getElementById("flesch-content").style.display = "block";
   document.getElementById("flesch-number").textContent = f.score;
   document.getElementById("flesch-grade").textContent = f.grade;
-  document.getElementById("flesch-bar").style.width = `${f.score}%`;
+  document.getElementById("flesch-bar").style.transform = `scaleX(${f.score / 100})`;
   document.getElementById("flesch-bar").style.background =
     f.score >= 60 ? "var(--success)" : f.score >= 40 ? "var(--warning)" : "var(--error)";
+  document.getElementById("flesch-detail").style.display = "block";
   document.getElementById("flesch-detail").textContent =
-    `${f.detail} · ${f.words} words · ${f.sentences} sentences · ${f.syllables} syllables`;
+    `${f.words.toLocaleString()} words · ${f.sentences} sentences`;
 }
 
 // Writing Quality — hybrid score from suggestions + text metrics
@@ -660,7 +694,7 @@ function displayWritingQuality(text, suggestions) {
   const wq = calculateWritingQuality(text, suggestions);
   document.getElementById("wq-number").textContent = wq.score;
   document.getElementById("wq-label").textContent = wq.label;
-  document.getElementById("wq-bar").style.width = `${wq.score}%`;
+  document.getElementById("wq-bar").style.transform = `scaleX(${wq.score / 100})`;
   document.getElementById("wq-bar").style.background =
     wq.score >= 75 ? "var(--success)" : wq.score >= 55 ? "var(--warning)" : "var(--error)";
 
@@ -704,7 +738,7 @@ async function runAIDetection(text) {
 
     document.getElementById("ai-score-number").textContent = `${score}%`;
     document.getElementById("ai-score-label").textContent = label;
-    document.getElementById("ai-score-bar").style.width = `${score}%`;
+    document.getElementById("ai-score-bar").style.transform = `scaleX(${score / 100})`;
     document.getElementById("ai-score-bar").style.background = color;
 
     const reasons = result.reasons || [];
@@ -720,7 +754,7 @@ async function runAIDetection(text) {
   } catch (err) {
     loading.style.display = "none";
     empty.style.display = "block";
-    empty.textContent = "Detection failed";
+    empty.textContent = "Couldn't run AI detection. Try analyzing again.";
   }
 }
 
@@ -921,7 +955,7 @@ document.getElementById("btn-seo-analyze").addEventListener("click", async () =>
     content.style.display = "block";
     document.getElementById("seo-score-number").textContent = `${result.coverageScore}`;
     document.getElementById("seo-topic").textContent = result.primaryTopic || "—";
-    document.getElementById("seo-score-bar").style.width = `${result.coverageScore}%`;
+    document.getElementById("seo-score-bar").style.transform = `scaleX(${result.coverageScore / 100})`;
     document.getElementById("seo-summary").textContent = result.summary || "";
     document.getElementById("seo-keywords").innerHTML = result.keywords.map(renderSeoKeyword).join("");
   } catch (err) {
@@ -932,12 +966,6 @@ document.getElementById("btn-seo-analyze").addEventListener("click", async () =>
     btn.disabled = false;
   }
 });
-const style = document.createElement("style");
-style.textContent = `
-  @keyframes spin { to { transform: rotate(360deg); } }
-  .spin { animation: spin 1s linear infinite; }
-`;
-document.head.appendChild(style);
 
 // Auth gate
 const authScreen = document.getElementById("auth-screen");
@@ -1025,7 +1053,6 @@ btnSignin.addEventListener("click", async () => {
 // Init — check auth first, then server
 checkAuth().then((authed) => {
   if (authed) {
-    checkServer();
     loadDocContext();
     setInterval(checkServer, 5000);
   }
@@ -1089,7 +1116,7 @@ async function loadMemoryList() {
 
     memoryList.innerHTML = html;
   } catch (err) {
-    memoryList.innerHTML = `<p class="score-label">Could not load memories</p>`;
+    memoryList.innerHTML = `<p class="score-label">Couldn't load memories. Try reopening the panel.</p>`;
   }
 }
 
