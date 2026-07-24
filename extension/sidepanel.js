@@ -438,6 +438,7 @@ function startNewConversation() {
   chatInput.value = "";
   chatInput.focus();
   btnNewChat.hidden = true;
+  chatMessages.classList.remove("has-new-btn");
   if (currentDocId && previousId) {
     sendMessage({ type: "CLEAR_CONVERSATION", docId: currentDocId, conversationId: previousId }).catch(() => {});
   }
@@ -464,6 +465,7 @@ async function sendChatMessage() {
   // Add user message
   appendChatMessage("user", message);
   btnNewChat.hidden = false;
+  chatMessages.classList.add("has-new-btn");
 
   // Add typing indicator
   const typingEl = document.createElement("div");
