@@ -437,6 +437,7 @@ function startNewConversation() {
   renderChatWelcome();
   chatInput.value = "";
   chatInput.focus();
+  btnNewChat.hidden = true;
   if (currentDocId && previousId) {
     sendMessage({ type: "CLEAR_CONVERSATION", docId: currentDocId, conversationId: previousId }).catch(() => {});
   }
@@ -462,6 +463,7 @@ async function sendChatMessage() {
 
   // Add user message
   appendChatMessage("user", message);
+  btnNewChat.hidden = false;
 
   // Add typing indicator
   const typingEl = document.createElement("div");
