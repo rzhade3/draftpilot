@@ -5,6 +5,7 @@
   --text: #1e293b;
   --text-secondary: #64748b;
   --border: #e2e8f0;
+  --border-hover: #94a3b8;
   --accent: #6366f1;
   --accent-hover: #4f46e5;
   --accent-light: #e0e7ff;
@@ -18,6 +19,9 @@
   --info-light: #eff6ff;
   --success: #22c55e;
   --success-light: #f0fdf4;
+  --success-text: #15803d;
+  --warning-text: #b45309;
+  --error-text: #991b1b;
   --radius: 8px;
   --shadow: 0 1px 3px rgba(0,0,0,0.08);
 
@@ -106,7 +110,7 @@ body {
 
 #btn-signin:hover {
   box-shadow: 0 2px 8px rgba(0,0,0,0.1);
-  border-color: #94a3b8;
+  border-color: var(--border-hover);
 }
 
 #main-content {
@@ -339,8 +343,8 @@ header h1 {
 .suggestion-category.grammar { background: var(--error-light); color: var(--error); }
 .suggestion-category.tone { background: var(--info-light); color: var(--info); }
 .suggestion-category.style { background: #faf5ff; color: #9333ea; }
-.suggestion-category.clarity { background: var(--warning-light); color: #b45309; }
-.suggestion-category.conciseness { background: var(--success-light); color: #15803d; }
+.suggestion-category.clarity { background: var(--warning-light); color: var(--warning-text); }
+.suggestion-category.conciseness { background: var(--success-light); color: var(--success-text); }
 
 .severity-dot {
   width: 6px;
@@ -363,7 +367,7 @@ header h1 {
 
 .diff-remove {
   background: #fecaca;
-  color: #991b1b;
+  color: var(--error-text);
   text-decoration: line-through;
   padding: 1px 3px;
   border-radius: 2px;
@@ -434,12 +438,12 @@ header h1 {
 
 .publish-badge.ready {
   background: var(--success-light);
-  color: #15803d;
+  color: var(--success-text);
 }
 
 .publish-badge.not-ready {
   background: var(--warning-light);
-  color: #b45309;
+  color: var(--warning-text);
 }
 
 .hero-summary {
@@ -503,9 +507,9 @@ header h1 {
   flex-shrink: 0;
 }
 
-.tone-status--match { color: #15803d; }
+.tone-status--match { color: var(--success-text); }
 .tone-status--match::before { background: var(--success); }
-.tone-status--mismatch { color: #b45309; }
+.tone-status--mismatch { color: var(--warning-text); }
 .tone-status--mismatch::before { background: var(--warning); }
 .tone-status--neutral { color: var(--text-secondary); }
 .tone-status--neutral::before { background: var(--border); }
@@ -712,6 +716,7 @@ header h1 {
 /* Fact Check */
 .btn-sm { font-size: var(--text-xs); padding: 5px 12px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg-secondary); color: var(--text); cursor: pointer; font-weight: var(--weight-medium); transition: background-color 0.15s, border-color 0.15s, color 0.15s; }
 .btn-sm:hover { background: var(--accent-light); border-color: var(--accent); color: var(--accent); }
+.btn-sm:disabled { opacity: 0.5; cursor: not-allowed; }
 .fact-check-claims { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .fact-claim { padding: 8px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg); }
 .fact-claim-header { display: flex; gap: 6px; align-items: flex-start; }
@@ -719,7 +724,7 @@ header h1 {
 .fact-claim-text { font-size: var(--text-sm); color: var(--text); line-height: 1.4; flex: 1; }
 .fact-claim-verdict { font-size: var(--text-2xs); font-weight: var(--weight-semibold); text-transform: uppercase; letter-spacing: 0.03em; padding: 1px 6px; border-radius: 8px; flex-shrink: 0; }
 .verdict-supported { background: #dcfce7; color: #166534; }
-.verdict-disputed { background: #fee2e2; color: #991b1b; }
+.verdict-disputed { background: #fee2e2; color: var(--error-text); }
 .verdict-insufficient_evidence { background: #fef3c7; color: #92400e; }
 .verdict-unverifiable { background: var(--accent-light); color: var(--text-secondary); }
 .verdict-pending { background: var(--bg); color: var(--text-secondary); border: 1px dashed var(--border); }
@@ -975,6 +980,10 @@ header h1 {
 .btn-danger:hover { background: var(--error-hover); }
 .btn-danger-secondary { background: var(--error-light); color: var(--error); }
 .btn-danger-secondary:hover { background: var(--error-light-hover); }
+
+/* Spinner for async actions */
+@keyframes spin { to { transform: rotate(360deg); } }
+.spin { animation: spin 1s linear infinite; }
 
 /* Focus-visible — accessible keyboard focus rings */
 :focus-visible {

@@ -249,7 +249,7 @@ function displayResults(result) {
   suggestionCount.textContent = currentSuggestions.length;
   if (currentSuggestions.length === 0) {
     suggestionsEmpty.innerHTML = `
-      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="1.5">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--success)" stroke-width="1.5">
         <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
         <polyline points="22 4 12 14.01 9 11.01"/>
       </svg>
@@ -372,7 +372,7 @@ function attachSuggestionListeners() {
         const card = btn.closest(".suggestion-card");
         card.style.opacity = "0";
         card.style.transform = "translateX(20px)";
-        card.style.transition = "all 0.3s";
+        card.style.transition = "opacity 0.3s, transform 0.3s";
         setTimeout(() => {
           card.remove();
           currentSuggestions = currentSuggestions.filter((s) => s.id !== id);
@@ -409,7 +409,7 @@ function attachSuggestionListeners() {
       const card = btn.closest(".suggestion-card");
       card.style.opacity = "0";
       card.style.transform = "translateX(-20px)";
-      card.style.transition = "all 0.3s";
+      card.style.transition = "opacity 0.3s, transform 0.3s";
       setTimeout(() => {
         card.remove();
         currentSuggestions = currentSuggestions.filter((s) => s.id !== id);
@@ -612,6 +612,7 @@ function displayFlesch(text) {
   document.getElementById("flesch-bar").style.transform = `scaleX(${f.score / 100})`;
   document.getElementById("flesch-bar").style.background =
     f.score >= 60 ? "var(--success)" : f.score >= 40 ? "var(--warning)" : "var(--error)";
+  document.getElementById("flesch-detail").style.display = "block";
   document.getElementById("flesch-detail").textContent =
     `${f.detail} · ${f.words} words · ${f.sentences} sentences · ${f.syllables} syllables`;
 }
@@ -965,12 +966,6 @@ document.getElementById("btn-seo-analyze").addEventListener("click", async () =>
     btn.disabled = false;
   }
 });
-const style = document.createElement("style");
-style.textContent = `
-  @keyframes spin { to { transform: rotate(360deg); } }
-  .spin { animation: spin 1s linear infinite; }
-`;
-document.head.appendChild(style);
 
 // Auth gate
 const authScreen = document.getElementById("auth-screen");
@@ -1058,7 +1053,6 @@ btnSignin.addEventListener("click", async () => {
 // Init — check auth first, then server
 checkAuth().then((authed) => {
   if (authed) {
-    checkServer();
     loadDocContext();
     setInterval(checkServer, 5000);
   }
