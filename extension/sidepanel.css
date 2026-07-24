@@ -687,47 +687,27 @@ header h1 {
 .ai-reasons { margin-top: 8px; }
 .ai-reason { font-size: var(--text-xs); color: var(--text-secondary); margin: 4px 0; padding: 4px 10px; background: var(--bg-secondary); border-radius: 4px; line-height: 1.4; }
 
-/* Deep-dive sections (collapsible) */
-.deep-dive {
+/* Overview cards (Fact Check, SEO) */
+.overview-card {
+  padding: 16px;
   border-bottom: 1px solid var(--border);
 }
 
-.deep-dive-trigger {
+.overview-card h3 {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  color: var(--text-secondary);
+  letter-spacing: 0.02em;
+  margin: 0 0 8px;
+}
+
+.card-header-row {
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
-  font-size: var(--text-base);
-  font-weight: var(--weight-medium);
-  color: var(--text);
-  cursor: pointer;
-  user-select: none;
-  list-style: none;
+  align-items: center;
 }
 
-.deep-dive-trigger::-webkit-details-marker { display: none; }
-
-.deep-dive-trigger::before {
-  content: '';
-  display: inline-block;
-  width: 0;
-  height: 0;
-  border-left: 4px solid var(--text-secondary);
-  border-top: 3px solid transparent;
-  border-bottom: 3px solid transparent;
-  margin-right: 8px;
-  transition: transform 0.2s ease;
-}
-
-.deep-dive[open] > .deep-dive-trigger::before {
-  transform: rotate(90deg);
-}
-
-.deep-dive-trigger:hover { background: var(--bg-hover); }
-
-.deep-dive-body {
-  padding: 0 16px 14px;
-}
+.card-header-row h3 { margin: 0; }
 
 /* Fact Check */
 .btn-sm { font-size: var(--text-xs); padding: 5px 12px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg-secondary); color: var(--text); cursor: pointer; font-weight: var(--weight-medium); transition: background-color 0.15s, border-color 0.15s, color 0.15s; }

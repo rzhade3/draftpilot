@@ -161,43 +161,40 @@ go run ./cmd/installhost</code></pre>
           <div id="ai-reasons" class="ai-reasons"></div>
         </details>
 
-        <!-- Deep-dive tools (collapsible) -->
-        <details class="deep-dive" id="fact-check-card">
-          <summary class="deep-dive-trigger">
-            <span>Fact Check</span>
+        <!-- Fact Check -->
+        <div class="overview-card" id="fact-check-card">
+          <div class="card-header-row">
+            <h3>Fact Check</h3>
             <button id="btn-fact-extract" class="btn-sm" title="Extract factual claims from document">Extract claims</button>
-          </summary>
-          <div class="deep-dive-body">
-            <div id="fact-check-loading" style="display:none;" class="score-label">Extracting factual claims...</div>
-            <div id="fact-check-content" style="display:none;">
-              <p id="fact-check-summary" class="score-label"></p>
-              <div id="fact-check-claims" class="fact-check-claims"></div>
-            </div>
-            <div id="fact-check-empty" class="score-label">Extract claims from your document, then verify them individually.</div>
           </div>
-        </details>
+          <div id="fact-check-loading" style="display:none;" class="score-label">Extracting factual claims...</div>
+          <div id="fact-check-content" style="display:none;">
+            <p id="fact-check-summary" class="score-label"></p>
+            <div id="fact-check-claims" class="fact-check-claims"></div>
+          </div>
+          <div id="fact-check-empty" class="score-label">Extract claims from your document, then verify them individually.</div>
+        </div>
 
-        <details class="deep-dive" id="seo-card">
-          <summary class="deep-dive-trigger">
-            <span>SEO Coverage</span>
+        <!-- SEO Coverage -->
+        <div class="overview-card" id="seo-card">
+          <div class="card-header-row">
+            <h3>SEO Coverage</h3>
             <button id="btn-seo-analyze" class="btn-sm" title="Analyze SEO keyword coverage">Check keywords</button>
-          </summary>
-          <div class="deep-dive-body">
-            <div id="seo-loading" style="display:none;" class="score-label">Analyzing keyword coverage...</div>
-            <div id="seo-content" style="display:none;">
-              <div class="flesch-score-row">
-                <span id="seo-score-number" class="metric-number">—</span>
-                <span id="seo-topic" class="metric-grade">—</span>
-              </div>
-              <div class="score-bar-container">
-                <div id="seo-score-bar" class="score-bar" style="--bar-width: 0%"></div>
-              </div>
-              <p id="seo-summary" class="score-label"></p>
-              <div id="seo-keywords" class="seo-keywords"></div>
-            </div>
-            <div id="seo-empty" class="score-label">Check keywords to see how well your document covers its topic.</div>
           </div>
-        </details>
+          <div id="seo-loading" style="display:none;" class="score-label">Analyzing keyword coverage...</div>
+          <div id="seo-content" style="display:none;">
+            <div class="flesch-score-row">
+              <span id="seo-score-number" class="metric-number">—</span>
+              <span id="seo-topic" class="metric-grade">—</span>
+            </div>
+            <div class="score-bar-container">
+              <div id="seo-score-bar" class="score-bar" style="--bar-width: 0%"></div>
+            </div>
+            <p id="seo-summary" class="score-label"></p>
+            <div id="seo-keywords" class="seo-keywords"></div>
+          </div>
+          <div id="seo-empty" class="score-label">Check keywords to see how well your document covers its topic.</div>
+        </div>
       </div>
     </div>
 

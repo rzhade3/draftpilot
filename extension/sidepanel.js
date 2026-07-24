@@ -815,8 +815,7 @@ function renderVerifyingClaim(claim) {
 }
 
 // Extract claims button
-document.getElementById("btn-fact-extract").addEventListener("click", async (e) => {
-  e.stopPropagation();
+document.getElementById("btn-fact-extract").addEventListener("click", async () => {
   if (!currentDocText) return;
 
   const loading = document.getElementById("fact-check-loading");
@@ -929,8 +928,7 @@ function renderSeoKeyword(kw) {
   </div>`;
 }
 
-document.getElementById("btn-seo-analyze").addEventListener("click", async (e) => {
-  e.stopPropagation();
+document.getElementById("btn-seo-analyze").addEventListener("click", async () => {
   if (!currentDocText) return;
 
   const loading = document.getElementById("seo-loading");
