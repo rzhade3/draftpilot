@@ -282,6 +282,7 @@ header h1 {
   display: none;
   flex: 1;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   min-height: 0;
 }
 
