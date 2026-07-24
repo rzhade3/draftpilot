@@ -787,7 +787,23 @@ header h1 {
   flex: 0 0 auto;
   display: flex;
   justify-content: flex-end;
-  padding: 6px 12px;
+  padding: 4px 12px 0;
+}
+
+#btn-new-chat {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: var(--text-lg);
+  line-height: 1;
+  color: var(--text-secondary);
+  padding: 4px;
+  border-radius: var(--radius);
+  transition: color 0.15s, background-color 0.15s;
+}
+#btn-new-chat:hover {
+  color: var(--accent);
+  background: var(--bg-secondary);
 }
 
 #chat-messages {
