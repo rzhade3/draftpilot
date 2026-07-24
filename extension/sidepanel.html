@@ -72,16 +72,16 @@ go run ./cmd/installhost</code></pre>
 
     <!-- Tabs -->
     <nav id="tabs" role="tablist" aria-label="Main navigation">
-      <button class="tab active" data-tab="overview" role="tab" aria-selected="true" aria-controls="tab-overview">Overview</button>
-      <button class="tab" data-tab="suggestions" role="tab" aria-selected="false" aria-controls="tab-suggestions">
+      <button id="tab-btn-overview" class="tab active" data-tab="overview" role="tab" aria-selected="true" aria-controls="tab-overview">Overview</button>
+      <button id="tab-btn-suggestions" class="tab" data-tab="suggestions" role="tab" aria-selected="false" aria-controls="tab-suggestions">
         Suggestions <span id="suggestion-count" class="badge" aria-label="suggestion count">0</span>
       </button>
-      <button class="tab" data-tab="chat" role="tab" aria-selected="false" aria-controls="tab-chat">Chat</button>
-      <button class="tab" data-tab="settings" role="tab" aria-selected="false" aria-controls="tab-settings">Settings</button>
+      <button id="tab-btn-chat" class="tab" data-tab="chat" role="tab" aria-selected="false" aria-controls="tab-chat">Chat</button>
+      <button id="tab-btn-settings" class="tab" data-tab="settings" role="tab" aria-selected="false" aria-controls="tab-settings">Settings</button>
     </nav>
 
     <!-- Overview Tab -->
-    <div id="tab-overview" class="tab-content active" role="tabpanel" aria-labelledby="tab-overview">
+    <div id="tab-overview" class="tab-content active" role="tabpanel" aria-labelledby="tab-btn-overview">
       <div id="overview-content">
         <!-- Hero: Publish Readiness -->
         <div id="publish-readiness" class="overview-hero">
@@ -165,9 +165,9 @@ go run ./cmd/installhost</code></pre>
         <details class="deep-dive" id="fact-check-card">
           <summary class="deep-dive-trigger">
             <span>Fact Check</span>
-            <button id="btn-fact-extract" class="btn-sm" title="Extract factual claims from document">Extract claims</button>
           </summary>
           <div class="deep-dive-body">
+            <button id="btn-fact-extract" class="btn-sm" title="Extract factual claims from document">Extract claims</button>
             <div id="fact-check-loading" style="display:none;" class="score-label">Extracting factual claims...</div>
             <div id="fact-check-content" style="display:none;">
               <p id="fact-check-summary" class="score-label"></p>
@@ -180,9 +180,9 @@ go run ./cmd/installhost</code></pre>
         <details class="deep-dive" id="seo-card">
           <summary class="deep-dive-trigger">
             <span>SEO Coverage</span>
-            <button id="btn-seo-analyze" class="btn-sm" title="Analyze SEO keyword coverage">Check keywords</button>
           </summary>
           <div class="deep-dive-body">
+            <button id="btn-seo-analyze" class="btn-sm" title="Analyze SEO keyword coverage">Check keywords</button>
             <div id="seo-loading" style="display:none;" class="score-label">Analyzing keyword coverage...</div>
             <div id="seo-content" style="display:none;">
               <div class="flesch-score-row">
@@ -202,7 +202,7 @@ go run ./cmd/installhost</code></pre>
     </div>
 
     <!-- Suggestions Tab -->
-    <div id="tab-suggestions" class="tab-content" role="tabpanel" aria-labelledby="tab-suggestions">
+    <div id="tab-suggestions" class="tab-content" role="tabpanel" aria-labelledby="tab-btn-suggestions">
       <div id="suggestions-empty" class="empty-state">
         <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
           <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
@@ -217,8 +217,8 @@ go run ./cmd/installhost</code></pre>
     </div>
 
     <!-- Chat Tab -->
-    <div id="tab-chat" class="tab-content" role="tabpanel" aria-labelledby="tab-chat">
-      <button id="btn-new-chat" title="Start a new conversation" style="visibility: hidden;">+</button>
+    <div id="tab-chat" class="tab-content" role="tabpanel" aria-labelledby="tab-btn-chat">
+      <button id="btn-new-chat" title="Start a new conversation" aria-label="New chat" style="visibility: hidden;">+</button>
       <div id="chat-messages"></div>
       <div id="chat-input-container">
         <textarea id="chat-input" placeholder="Ask about your document…" rows="2" aria-label="Chat message"></textarea>
@@ -231,7 +231,7 @@ go run ./cmd/installhost</code></pre>
     </div>
 
     <!-- Settings Tab -->
-    <div id="tab-settings" class="tab-content" role="tabpanel" aria-labelledby="tab-settings">
+    <div id="tab-settings" class="tab-content" role="tabpanel" aria-labelledby="tab-btn-settings">
       <!-- Memory section -->
       <div class="overview-card">
         <h3>Memory</h3>

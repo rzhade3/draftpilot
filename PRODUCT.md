@@ -25,7 +25,7 @@ Sharp, helpful, calm
 ## Tech Stack
 - Chrome Extension (Manifest V3)
 - Vanilla JS/CSS (no framework, no build step for extension)
-- Node.js/TypeScript server backend
+- Go server backend (`server-go/`)
 - System font stack (-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto)
 
 ## Color Palette
