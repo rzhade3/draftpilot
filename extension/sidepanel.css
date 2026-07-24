@@ -794,10 +794,10 @@ header h1 {
   background: none;
   border: none;
   cursor: pointer;
-  font-size: var(--text-lg);
+  font-size: 20px;
   line-height: 1;
   color: var(--text-secondary);
-  padding: 4px;
+  padding: 6px;
   border-radius: var(--radius);
   transition: color 0.15s, background-color 0.15s;
 }
