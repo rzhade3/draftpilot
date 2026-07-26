@@ -98,6 +98,7 @@ async function getDocumentText() {
 let currentTargetTone = null;
 let currentDetectedTone = null; // from analyze's overallTone
 let currentToneAlignment = null; // derived: { matches, detected, explanation }
+let toneComparing = false; // true while a compare is scheduled/in-flight
 let compareToneTimer = null;
 let compareToneSeq = 0; // guards against stale in-flight responses
 const tonePill = document.getElementById("tone-pill");
@@ -111,7 +112,13 @@ function updateToneDisplay() {
   tonePill.classList.toggle("tone-pill-active", !!currentTargetTone);
 
   // Update status indicator using derived alignment
-  if (!currentToneAlignment) {
+  if (toneComparing && currentDetectedTone) {
+    // A compare is pending — keep the detected tone visible in a neutral state
+    // (no verdict color) so it doesn't flicker out while we re-check alignment.
+    toneStatus.textContent = currentDetectedTone;
+    toneStatus.className = "tone-status tone-status--neutral";
+    toneDetail.textContent = "Checking tone…";
+  } else if (!currentToneAlignment) {
     // No analysis run yet, or no target set
     toneStatus.textContent = "";
     toneStatus.className = "tone-status";
@@ -137,8 +144,7 @@ function setTargetTone(tone) {
   if (next === currentTargetTone) return;
   currentTargetTone = next;
   currentToneAlignment = null; // stale until recompared
-  updateToneDisplay();
-  scheduleCompareTone();
+  scheduleCompareTone(); // sets the pending state and repaints
 }
 
 function setDetectedTone(tone) {
@@ -148,26 +154,45 @@ function setDetectedTone(tone) {
   scheduleCompareTone();
 }
 
-// Debounce so a target edit landing at the same time as a fresh analyze (which
-// updates the detected tone) coalesces into a single compare call.
+// Re-derive alignment from the two input tones. The cheap cases (no target or
+// no detected tone) resolve synchronously with no verdict and no pending state.
+// Only a real semantic comparison shows the neutral "checking" state and is
+// debounced — so a target edit landing at the same time as a fresh analyze
+// (which also updates the detected tone) coalesces into a single compare call.
 function scheduleCompareTone() {
   clearTimeout(compareToneTimer);
+  const target = currentTargetTone;
+  const detected = currentDetectedTone;
+
+  if (!detected) {
+    // Document not analyzed yet — nothing to show.
+    toneComparing = false;
+    currentToneAlignment = null;
+    updateToneDisplay();
+    return;
+  }
+  if (!target) {
+    // No target set — show the detected tone neutrally, no verdict, no LLM call.
+    toneComparing = false;
+    currentToneAlignment = { matches: true, detected, explanation: "" };
+    updateToneDisplay();
+    return;
+  }
+
+  // Real comparison: keep the detected tone visible in a neutral "checking"
+  // state while the debounced call is in flight.
+  toneComparing = true;
+  updateToneDisplay();
   compareToneTimer = setTimeout(runCompareTone, 250);
 }
 
 async function runCompareTone() {
   const target = currentTargetTone;
   const detected = currentDetectedTone;
-
-  // Document not analyzed yet — nothing to show.
-  if (!detected) {
-    currentToneAlignment = null;
-    updateToneDisplay();
-    return;
-  }
-  // No target set — show the detected tone neutrally, no verdict, no LLM call.
-  if (!target) {
-    currentToneAlignment = { matches: true, detected, explanation: "" };
+  // Inputs may have changed since this was scheduled; the latest schedule owns
+  // the cheap cases, so just bail and let it drive the display.
+  if (!target || !detected) {
+    toneComparing = false;
     updateToneDisplay();
     return;
   }
@@ -180,10 +205,15 @@ async function runCompareTone() {
       detectedTone: detected,
     });
     if (seq !== compareToneSeq) return; // inputs changed mid-flight; drop stale result
+    toneComparing = false;
     currentToneAlignment = result.toneAlignment || null;
     updateToneDisplay();
   } catch {
-    // Best effort — leave the pill in its current (neutral) state.
+    // Best effort — clear the pending state and leave the pill neutral/empty.
+    if (seq === compareToneSeq) {
+      toneComparing = false;
+      updateToneDisplay();
+    }
   }
 }
 
