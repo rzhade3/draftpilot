@@ -88,9 +88,18 @@ async function getDocumentText() {
   return response?.text || "";
 }
 
-// Target tone — inline editable pill with match/mismatch indicator
+// Target tone — inline editable pill with match/mismatch indicator.
+//
+// Tone alignment is DERIVED state: alignment = compareTone(targetTone, detectedTone).
+// Whenever either input tone changes (user edits the target, or analyze reports a
+// new detected tone), we re-run the lightweight COMPARE_TONE check and update the
+// pill. Analyze no longer computes alignment; it only reports the detected tone and
+// emits passage-level "tone" suggestions into the Suggestions tab.
 let currentTargetTone = null;
-let currentToneAlignment = null; // { matches, detected, explanation } from server
+let currentDetectedTone = null; // from analyze's overallTone
+let currentToneAlignment = null; // derived: { matches, detected, explanation }
+let compareToneTimer = null;
+let compareToneSeq = 0; // guards against stale in-flight responses
 const tonePill = document.getElementById("tone-pill");
 const toneInput = document.getElementById("tone-input");
 const toneStatus = document.getElementById("tone-status");
@@ -101,9 +110,9 @@ function updateToneDisplay() {
   tonePill.textContent = currentTargetTone || "Set target tone";
   tonePill.classList.toggle("tone-pill-active", !!currentTargetTone);
 
-  // Update status indicator using server-provided alignment
+  // Update status indicator using derived alignment
   if (!currentToneAlignment) {
-    // No analysis run yet, or no target set during analysis
+    // No analysis run yet, or no target set
     toneStatus.textContent = "";
     toneStatus.className = "tone-status";
     toneDetail.textContent = "";
@@ -118,21 +127,76 @@ function updateToneDisplay() {
   }
 }
 
+// --- Reactive tone inputs ---
+// These are the only two "inputs". Changing either re-derives alignment. The
+// derived value (currentToneAlignment) must never feed back in here, or the
+// compare would loop.
+
+function setTargetTone(tone) {
+  const next = (tone && tone.trim()) || null;
+  if (next === currentTargetTone) return;
+  currentTargetTone = next;
+  currentToneAlignment = null; // stale until recompared
+  updateToneDisplay();
+  scheduleCompareTone();
+}
+
+function setDetectedTone(tone) {
+  const next = (tone && tone.trim()) || null;
+  if (next === currentDetectedTone) return;
+  currentDetectedTone = next;
+  scheduleCompareTone();
+}
+
+// Debounce so a target edit landing at the same time as a fresh analyze (which
+// updates the detected tone) coalesces into a single compare call.
+function scheduleCompareTone() {
+  clearTimeout(compareToneTimer);
+  compareToneTimer = setTimeout(runCompareTone, 250);
+}
+
+async function runCompareTone() {
+  const target = currentTargetTone;
+  const detected = currentDetectedTone;
+
+  // Document not analyzed yet — nothing to show.
+  if (!detected) {
+    currentToneAlignment = null;
+    updateToneDisplay();
+    return;
+  }
+  // No target set — show the detected tone neutrally, no verdict, no LLM call.
+  if (!target) {
+    currentToneAlignment = { matches: true, detected, explanation: "" };
+    updateToneDisplay();
+    return;
+  }
+
+  const seq = ++compareToneSeq;
+  try {
+    const result = await sendMessage({
+      type: "COMPARE_TONE",
+      targetTone: target,
+      detectedTone: detected,
+    });
+    if (seq !== compareToneSeq) return; // inputs changed mid-flight; drop stale result
+    currentToneAlignment = result.toneAlignment || null;
+    updateToneDisplay();
+  } catch {
+    // Best effort — leave the pill in its current (neutral) state.
+  }
+}
+
 async function loadTargetTone(docId) {
   try {
     const result = await sendMessage({ type: "GET_TARGET_TONE", docId });
-    currentTargetTone = result.tone || null;
-    updateToneDisplay();
+    setTargetTone(result.tone);
   } catch {
     // Ignore — tone is optional
   }
 }
 
-async function saveTargetTone(tone) {
-  currentTargetTone = tone || null;
-  // Clear stale alignment — re-analysis will provide a fresh one
-  currentToneAlignment = null;
-  updateToneDisplay();
+async function persistTargetTone() {
   if (!currentDocId) return;
   try {
     await sendMessage({ type: "SET_TARGET_TONE", docId: currentDocId, tone: currentTargetTone });
@@ -154,12 +218,11 @@ function commitToneEdit() {
   const val = toneInput.value.trim();
   toneInput.style.display = "none";
   tonePill.style.display = "inline-block";
-  const changed = val !== (currentTargetTone || "");
-  saveTargetTone(val);
-  // Trigger re-analysis if tone changed and we have doc text
-  if (changed && currentDocText) {
-    btnAnalyze.click();
-  }
+  const changed = (val || null) !== currentTargetTone;
+  // Reactive: updates the pill and re-derives alignment via compareTone.
+  // No full re-analysis — that would wipe suggestions and re-place anchors.
+  setTargetTone(val);
+  if (changed) persistTargetTone();
 }
 
 toneInput.addEventListener("keydown", (e) => {
@@ -270,16 +333,9 @@ function displayResults(result) {
   publishBadge.className = `publish-badge ${result.publishReady ? "ready" : "not-ready"}`;
   publishSummary.textContent = result.publishReadySummary || "";
 
-  // Tone — use server-provided alignment when available, fall back to detected-only
-  if (result.toneAlignment) {
-    currentToneAlignment = result.toneAlignment;
-  } else if (result.overallTone) {
-    // No target was set, show detected tone neutrally
-    currentToneAlignment = { matches: true, detected: result.overallTone, explanation: "" };
-  } else {
-    currentToneAlignment = null;
-  }
-  updateToneDisplay();
+  // Tone — analyze only reports the detected tone; alignment is derived
+  // separately by compareTone, which reacts to target/detected tone changes.
+  setDetectedTone(result.overallTone);
 
   // Writing Quality (computed from suggestions + Flesch)
   document.getElementById("wq-empty").style.display = "none";

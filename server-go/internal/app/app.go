@@ -133,6 +133,8 @@ func (a *App) Dispatch(ctx context.Context, reqType string, payload json.RawMess
 		return a.getTargetTone(payload)
 	case "SET_TARGET_TONE":
 		return a.setTargetTone(payload)
+	case "COMPARE_TONE":
+		return a.compareTone(ctx, payload)
 	case "GET_LAST_RESULT":
 		return a.getLastResult(payload)
 	case "CHAT":
@@ -188,11 +190,10 @@ type Suggestion struct {
 }
 
 type AnalysisResult struct {
-	Suggestions         []Suggestion   `json:"suggestions"`
-	OverallTone         string         `json:"overallTone"`
-	ToneAlignment       *ToneAlignment `json:"toneAlignment,omitempty"`
-	PublishReady        bool           `json:"publishReady"`
-	PublishReadySummary string         `json:"publishReadySummary"`
+	Suggestions         []Suggestion `json:"suggestions"`
+	OverallTone         string       `json:"overallTone"`
+	PublishReady        bool         `json:"publishReady"`
+	PublishReadySummary string       `json:"publishReadySummary"`
 }
 
 type ToneAlignment struct {
@@ -293,10 +294,6 @@ func (a *App) buildAnalyzePrompt(docID string, targetTone *string) string {
 IMPORTANT: The user is targeting a "%s" tone for this document. When analyzing:
 - Flag any passages that deviate from this target tone as "tone" category suggestions with specific replacement text
 - In overallTone, describe the document's current tone in 2-3 words (e.g., "casual and friendly")
-- Provide a "toneAlignment" object with:
-  - "matches": boolean — true if the document's overall tone semantically aligns with the target (not necessarily identical wording, but the same intent)
-  - "detected": the detected tone in 2-3 words
-  - "explanation": one sentence explaining the relationship (e.g., "Your writing is conversational and warm, which aligns with your professional yet approachable target" or "The text reads as academic and dense, which conflicts with your casual target")
 - Factor tone alignment into publishReady — a document that doesn't match its target tone is not ready to publish
 `, *targetTone)
 	}
@@ -323,7 +320,6 @@ For each issue found, provide:
 
 Also provide:
 - overallTone: a 2-3 word description of the document's tone (e.g., "professional and formal", "casual and friendly")
-- toneAlignment: (only if a target tone is specified above) an object with "matches" (boolean), "detected" (2-3 word tone), and "explanation" (one sentence)
 - publishReady: boolean - true if the document has no errors and is polished enough to publish
 - publishReadySummary: a brief sentence explaining the publish readiness assessment
 
@@ -331,7 +327,6 @@ Return ONLY valid JSON matching this schema:
 {
   "suggestions": [...],
   "overallTone": "...",
-  "toneAlignment": { "matches": true/false, "detected": "...", "explanation": "..." },
   "publishReady": true/false,
   "publishReadySummary": "..."
 }
@@ -396,20 +391,9 @@ func sanitizeAnalysisResult(raw map[string]any) AnalysisResult {
 		deduped[i].ID = fmt.Sprintf("s%d", i)
 	}
 
-	// Parse toneAlignment if present
-	var toneAlignment *ToneAlignment
-	if ta, ok := raw["toneAlignment"].(map[string]interface{}); ok {
-		toneAlignment = &ToneAlignment{
-			Matches:     asBool(ta["matches"]),
-			Detected:    asString(ta["detected"]),
-			Explanation: asString(ta["explanation"]),
-		}
-	}
-
 	return AnalysisResult{
 		Suggestions:         deduped,
 		OverallTone:         asStringOr(raw["overallTone"], "neutral"),
-		ToneAlignment:       toneAlignment,
 		PublishReady:        asBool(raw["publishReady"]),
 		PublishReadySummary: asString(raw["publishReadySummary"]),
 	}
@@ -482,6 +466,60 @@ func (a *App) setTargetTone(payload json.RawMessage) (any, error) {
 		return nil, err
 	}
 	return map[string]bool{"ok": true}, nil
+}
+
+// --- COMPARE_TONE ---
+//
+// Lightweight tone-alignment check. Instead of re-running a full analyze
+// whenever the target or detected tone changes, we semantically compare the two
+// short tone phrases and return only the alignment verdict for the tone pill.
+// Passage-level tone fixes remain the job of analyze (as "tone" suggestions).
+
+type compareTonePayload struct {
+	TargetTone   string `json:"targetTone"`
+	DetectedTone string `json:"detectedTone"`
+}
+
+type compareToneResponse struct {
+	ToneAlignment *ToneAlignment `json:"toneAlignment"`
+}
+
+func (a *App) compareTone(ctx context.Context, payload json.RawMessage) (any, error) {
+	var p compareTonePayload
+	if err := decode(payload, &p); err != nil {
+		return nil, err
+	}
+	target := strings.TrimSpace(p.TargetTone)
+	detected := strings.TrimSpace(p.DetectedTone)
+	// Nothing to compare against — no verdict.
+	if target == "" || detected == "" {
+		return compareToneResponse{ToneAlignment: nil}, nil
+	}
+
+	prompt := fmt.Sprintf(`You compare two short writing-tone descriptions and judge whether they align.
+
+Target tone: "%s"
+Detected tone: "%s"
+
+Return ONLY valid JSON: {"matches": true/false, "detected": "...", "explanation": "..."}
+- "matches": true if the detected tone semantically aligns with the target (same intent, not necessarily identical wording); otherwise false.
+- "detected": echo the detected tone in 2-3 words.
+- "explanation": one sentence describing the relationship (e.g., "Conversational and warm aligns with your approachable target" or "Academic and dense conflicts with your casual target").`, target, detected)
+
+	content, err := a.ai.Complete(ctx, a.models.extract, nil, prompt)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := parseJSONObject(content)
+	if err != nil {
+		return nil, err
+	}
+	alignment := &ToneAlignment{
+		Matches:     asBool(raw["matches"]),
+		Detected:    asStringOr(raw["detected"], detected),
+		Explanation: asString(raw["explanation"]),
+	}
+	return compareToneResponse{ToneAlignment: alignment}, nil
 }
 
 func (a *App) getLastResult(payload json.RawMessage) (any, error) {

@@ -685,6 +685,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === "COMPARE_TONE") {
+    handleCompareTone(message.targetTone, message.detectedTone).then(sendResponse).catch((err) =>
+      sendResponse({ error: err.message })
+    );
+    return true;
+  }
+
   if (message.type === "APPLY_SUGGESTION") {
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
       const url = tabs[0]?.url;
@@ -754,6 +761,10 @@ async function handleGetTargetTone(docId) {
 
 async function handleSetTargetTone(docId, tone) {
   return nativeRequest("SET_TARGET_TONE", { docId, tone });
+}
+
+async function handleCompareTone(targetTone, detectedTone) {
+  return nativeRequest("COMPARE_TONE", { targetTone, detectedTone });
 }
 
 async function handleGetLastResult(docId) {
