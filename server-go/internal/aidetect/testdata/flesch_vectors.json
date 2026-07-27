@@ -1,0 +1,34 @@
+[
+  {
+    "text": "The cat sat on the mat.",
+    "flesch": 100
+  },
+  {
+    "text": "I woke up late. The coffee was cold and bitter, but I drank it anyway.",
+    "flesch": 92
+  },
+  {
+    "text": "Furthermore, the utilization of sophisticated methodologies necessitates comprehensive evaluation.",
+    "flesch": 0
+  },
+  {
+    "text": "Hello world.",
+    "flesch": 78
+  },
+  {
+    "text": "She sells seashells by the seashore. The shells she sells are surely seashells.",
+    "flesch": 83
+  },
+  {
+    "text": "Extraordinarily complicated bureaucratic institutions frequently obfuscate straightforward administrative procedures.",
+    "flesch": 0
+  },
+  {
+    "text": "Run. Jump. Play. Have fun today!",
+    "flesch": 100
+  },
+  {
+    "text": "",
+    "flesch": 100
+  }
+]

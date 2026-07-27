@@ -792,6 +792,33 @@ function displayWritingQuality(text, suggestions) {
 }
 
 // AI Detection
+// Localized display text for AI-detection reason codes. The Go backend emits
+// stable, locale-independent codes (see server-go/internal/aidetect/detect.go);
+// the frontend owns all user-facing wording. This map is the single i18n seam —
+// swap it for chrome.i18n / a per-locale table to translate. Unknown/future
+// codes fall back gracefully so the backend can add signals without a UI change.
+const AI_REASON_LABELS = {
+  UNIFORM_SENTENCE_LENGTH: "Sentence lengths are unusually uniform",
+  REPEATED_OPENERS: "Multiple sentences begin the same way",
+  REPEATED_TRIGRAMS: "Repeated three-word phrases",
+  ADJACENT_SENTENCE_OVERLAP: "Adjacent sentences reuse much of the same wording",
+  LIMITED_VOCABULARY: "Limited vocabulary variety",
+  LOW_LEXICAL_DIVERSITY: "Low overall lexical diversity",
+  HEAVY_EM_DASH: "Heavy use of em-dashes",
+  FREQUENT_SEMICOLONS: "Frequent semicolons",
+  FEW_CONTRACTIONS: "Formal tone with few contractions",
+  UNIFORM_PARAGRAPHS: "Paragraphs are unusually even in length",
+  GENERATED_READABILITY: "Readability pattern typical of generated text",
+  FORMULAIC_PHRASES: "Uses formulaic transition phrases common in AI writing",
+  HUMAN_LIKE_VARIATION: "Natural variation and phrasing consistent with human writing",
+  WEAK_MIXED_SIGNALS: "No single strong signal, but overall patterns lean generated",
+  LOW_CONFIDENCE_SHORT_TEXT: "Text is short, so this estimate is low-confidence",
+};
+
+function aiReasonLabel(code) {
+  return AI_REASON_LABELS[code] || null;
+}
+
 async function runAIDetection(text) {
   const loading = document.getElementById("ai-detect-loading");
   const content = document.getElementById("ai-detect-content");
@@ -827,11 +854,14 @@ async function runAIDetection(text) {
     document.getElementById("ai-score-bar").style.transform = `scaleX(${score / 100})`;
     document.getElementById("ai-score-bar").style.background = color;
 
-    const reasons = result.reasons || [];
+    const reasonCodes = result.reasonCodes || [];
     const reasonsEl = document.getElementById("ai-reasons");
-    if (reasons.length > 0) {
-      reasonsEl.innerHTML = reasons
-        .slice(0, 4)
+    const reasonLabels = reasonCodes
+      .slice(0, 4)
+      .map(aiReasonLabel)
+      .filter(Boolean);
+    if (reasonLabels.length > 0) {
+      reasonsEl.innerHTML = reasonLabels
         .map((r) => `<p class="ai-reason">${escapeHtml(r)}</p>`)
         .join("");
     } else {
