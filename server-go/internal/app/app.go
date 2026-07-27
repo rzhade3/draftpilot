@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/rzhade3/draftpilot/server-go/internal/ai"
+	"github.com/rzhade3/draftpilot/server-go/internal/aidetect"
 	"github.com/rzhade3/draftpilot/server-go/internal/store"
 )
 
@@ -61,6 +62,11 @@ type fileConfig struct {
 		Verify  string `json:"verify"`
 		SEO     string `json:"seo"`
 	} `json:"models"`
+	AIDetect struct {
+		AbstainMinWords int      `json:"abstainMinWords"`
+		AIThreshold     float64  `json:"aiThreshold"`
+		TellPhrases     []string `json:"tellPhrases"`
+	} `json:"aiDetect"`
 }
 
 // loadFileConfig reads the optional config file. A missing or unreadable file
@@ -113,13 +119,36 @@ func badRequest(format string, a ...any) error {
 }
 
 type App struct {
-	store  *store.Store
-	ai     *ai.Client
-	models models
+	store    *store.Store
+	ai       *ai.Client
+	models   models
+	detector aidetect.Detector
 }
 
 func New(s *store.Store, client *ai.Client) *App {
-	return &App{store: s, ai: client, models: resolveModels()}
+	return &App{
+		store:    s,
+		ai:       client,
+		models:   resolveModels(),
+		detector: aidetect.New(resolveAIDetectOptions()),
+	}
+}
+
+// resolveAIDetectOptions reads optional AI-detection tuning from the config file,
+// falling back to built-in defaults.
+func resolveAIDetectOptions() aidetect.Options {
+	opts := aidetect.DefaultOptions()
+	fc := loadFileConfig()
+	if fc.AIDetect.AbstainMinWords > 0 {
+		opts.AbstainMinWords = fc.AIDetect.AbstainMinWords
+	}
+	if fc.AIDetect.AIThreshold > 0 {
+		opts.AIThreshold = fc.AIDetect.AIThreshold
+	}
+	if len(fc.AIDetect.TellPhrases) > 0 {
+		opts.TellPhrases = fc.AIDetect.TellPhrases
+	}
+	return opts
 }
 
 // Dispatch routes a request type + raw JSON payload to the matching handler.
@@ -148,7 +177,7 @@ func (a *App) Dispatch(ctx context.Context, reqType string, payload json.RawMess
 	case "SEO_ANALYZE":
 		return a.seo(ctx, payload)
 	case "AI_DETECT":
-		return a.aiDetect(payload)
+		return a.aiDetect(ctx, payload)
 	case "SUGGESTION_ACTION":
 		return a.suggestionAction(payload)
 	case "GET_MEMORY_SUMMARY":
@@ -937,7 +966,7 @@ type aiDetectPayload struct {
 	Text string `json:"text"`
 }
 
-func (a *App) aiDetect(payload json.RawMessage) (any, error) {
+func (a *App) aiDetect(ctx context.Context, payload json.RawMessage) (any, error) {
 	var p aiDetectPayload
 	if err := decode(payload, &p); err != nil {
 		return nil, err
@@ -945,16 +974,7 @@ func (a *App) aiDetect(payload json.RawMessage) (any, error) {
 	if strings.TrimSpace(p.Text) == "" {
 		return nil, badRequest("Missing 'text' field")
 	}
-	// AI detection is not yet reimplemented in the Go backend. Return a neutral
-	// stub with the same response shape the extension expects.
-	return map[string]any{
-		"score":         0,
-		"isAIGenerated": false,
-		"reasons":       []string{"AI detection is not yet implemented in the Go backend."},
-		"perplexity":    0,
-		"burstiness":    0,
-		"stub":          true,
-	}, nil
+	return a.detector.Detect(ctx, p.Text)
 }
 
 // --- Suggestion action / memory ---
